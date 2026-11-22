@@ -15,6 +15,14 @@ import jakarta.persistence.OneToOne;
 import jakarta.persistence.Table;
 import jakarta.validation.constraints.NotNull;
 
+/**
+ * Represents user-level account settings persisted in {@code user_account_settings}.
+ *
+ * <p>
+ * <strong>Status:</strong> This entity/service is currently dormant and is not being used
+ * in any business logic, but may be subject to a major update in the future.
+ * </p>
+ */
 @Entity
 @Table(name = "user_account_settings")
 public class UserAccountSettings {
