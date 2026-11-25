@@ -110,6 +110,17 @@ public class OrganizationInvitationService {
     private final PasswordEncoder passwordEncoder;
     private final UserAccountService userAccountService;
 
+    /**
+     * Convenience constructor for creating {@code OrganizationInvitationService} without optional
+     * password-encoding or user-account-service dependencies.
+     *
+     * @param networkKeyRepository          repository for organization invitation keys
+     * @param userWorkspaceStateRepository  repository for resolving the user's current workspace/organization
+     * @param organizationMembersRepository repository for organization membership records
+     * @param userAccountRepository         repository for user accounts
+     * @param redisTemplate                 Redis template used to evict cached principal data
+     * @param mailSender                    mail sender used to dispatch invitation emails
+     */
     public OrganizationInvitationService(
             OrganizationNetworkKeyRepository networkKeyRepository,
             UserWorkspaceStateRepository userWorkspaceStateRepository,
@@ -121,6 +132,18 @@ public class OrganizationInvitationService {
                 userAccountRepository, redisTemplate, mailSender, null, null);
     }
 
+    /**
+     * Primary constructor used by Spring dependency injection.
+     *
+     * @param networkKeyRepository          repository for organization invitation keys
+     * @param userWorkspaceStateRepository  repository for resolving the user's current workspace/organization
+     * @param organizationMembersRepository repository for organization membership records
+     * @param userAccountRepository         repository for user accounts
+     * @param redisTemplate                 Redis template used to evict cached principal data
+     * @param mailSender                    optional mail sender for sending invitation emails
+     * @param passwordEncoder               optional password encoder used during invitee registration
+     * @param userAccountService            optional service for initializing settings on newly registered accounts
+     */
     @Autowired
     public OrganizationInvitationService(
             OrganizationNetworkKeyRepository networkKeyRepository,
@@ -141,6 +164,15 @@ public class OrganizationInvitationService {
         this.userAccountService = userAccountService;
     }
 
+    /**
+     * Creates a new 24-hour organization invitation for the specified email and role,
+     * persists a pending membership and signed JWT invitation key, and optionally emails the invitee.
+     *
+     * @param request invitation payload containing the invitee email, role, and whether to send an email
+     * @return the created invitation details, including the token, join link, and email delivery status
+     * @throws IllegalArgumentException if the request is null, email/role is invalid, or the email is already in the organization
+     * @throws EntityNotFoundException  if the current organization or authenticated inviter cannot be resolved
+     */
     @Transactional
     public InvitationResponse createInvitation(CreateInvitationRequest request) {
         if (request == null) {
@@ -223,6 +255,12 @@ public class OrganizationInvitationService {
         return toInvitationResponse(saved, currentOrg, savedMember, invitationLink, emailSent);
     }
 
+    /**
+     * Retrieves all active, non-expired invitations for the authenticated user's current organization.
+     *
+     * @return list of active {@link InvitationResponse} records for the current organization
+     * @throws EntityNotFoundException if the current organization cannot be resolved
+     */
     @Transactional(readOnly = true)
     public List<InvitationResponse> getOrganizationInvitations() {
         Organization currentOrg = userWorkspaceStateRepository.findCurrentOrganizationByPrincipal()
@@ -241,6 +279,14 @@ public class OrganizationInvitationService {
                 .toList();
     }
 
+    /**
+     * Revokes an invitation belonging to the current organization and deletes its associated
+     * pending membership record if it has not yet been accepted.
+     *
+     * @param invitationId unique identifier of the invitation key to revoke
+     * @throws IllegalArgumentException if {@code invitationId} is null
+     * @throws EntityNotFoundException  if the current organization or matching invitation is not found
+     */
     @Transactional
     public void revokeInvitation(UUID invitationId) {
         if (invitationId == null) {
@@ -260,6 +306,13 @@ public class OrganizationInvitationService {
         }
     }
 
+    /**
+     * Validates an invitation JWT token without mutating state, checking signature, token type,
+     * database active status, expiration, existing organization membership, and whether a user account already exists.
+     *
+     * @param rawToken the raw invitation JWT string
+     * @return verification result containing validity status, descriptive message, organization metadata, and account existence flag
+     */
     @Transactional(readOnly = true)
     public VerifyInvitationResponse verifyInvitationToken(String rawToken) {
         if (rawToken == null || rawToken.isBlank()) {
@@ -325,6 +378,16 @@ public class OrganizationInvitationService {
         );
     }
 
+    /**
+     * Accepts an organization invitation on behalf of the currently authenticated user.
+     * Activates the membership, updates the user's role and active workspace, deactivates the invitation token,
+     * and evicts the cached principal in Redis.
+     *
+     * @param rawToken the raw invitation JWT string
+     * @return response summarizing the joined organization and assigned role
+     * @throws IllegalArgumentException if the token is missing, invalid, expired, mismatched with the user's email, or already a member
+     * @throws EntityNotFoundException  if no authenticated user or matching user account is found
+     */
     @Transactional
     public AcceptInvitationResponse acceptInvitation(String rawToken) {
         if (rawToken == null || rawToken.isBlank()) {
@@ -431,6 +494,14 @@ public class OrganizationInvitationService {
         );
     }
 
+    /**
+     * Registers (or completes an unenabled) user account for an invited email address and immediately
+     * accepts the organization invitation, returning fresh access and refresh JWTs.
+     *
+     * @param request registration details paired with the invitation token
+     * @return response containing joined organization details along with newly issued access and refresh tokens
+     * @throws IllegalArgumentException if the token is invalid/expired, email mismatches, an active account already exists, or user is already a member
+     */
     @Transactional
     public AcceptInvitationResponse registerAndAcceptInvitation(RegisterAndAcceptInvitationRequest request) {
         if (request == null || request.token() == null || request.token().isBlank()) {
@@ -560,6 +631,16 @@ public class OrganizationInvitationService {
         );
     }
 
+    /**
+     * Generates a signed HS256 authentication JWT (access or refresh token) for a newly registered user.
+     * If {@code isRefreshToken} is true and {@code duration <= 365}, {@code duration} is interpreted as days.
+     *
+     * @param userEmail      email address set as the JWT subject
+     * @param role           user role claim (defaults to {@code MEMBER} if null)
+     * @param duration       token lifetime in milliseconds (or days when {@code isRefreshToken} is true and {@code duration <= 365})
+     * @param isRefreshToken whether the token is a refresh token
+     * @return compact signed JWT string
+     */
     private String generateAuthJwtToken(String userEmail, String role, long duration, boolean isRefreshToken) {
         long durationMs = (isRefreshToken && duration <= 365)
                 ? duration * 24L * 60 * 60 * 1000L
@@ -575,6 +656,13 @@ public class OrganizationInvitationService {
                 .compact();
     }
 
+    /**
+     * Validates an invitee email address for strict syntax, common provider domain typos,
+     * and valid DNS mail/host records for non-well-known domains.
+     *
+     * @param email normalized email address to validate
+     * @throws IllegalArgumentException if the email format is invalid, a likely domain typo is detected, or DNS records are missing
+     */
     private void validateInviteeEmail(String email) {
         if (email == null || email.isBlank() || !STRICT_EMAIL_PATTERN.matcher(email).matches()) {
             throw new IllegalArgumentException("Please enter a valid email address.");
@@ -601,6 +689,13 @@ public class OrganizationInvitationService {
         }
     }
 
+    /**
+     * Checks whether an unrecognized email domain closely resembles a well-known email provider
+     * (via repeated-character collapsing or a Levenshtein distance of 1-2) and returns the suggested domain.
+     *
+     * @param domain lowercase email domain to inspect
+     * @return the suggested provider domain, or {@code null} if no close typo match is found
+     */
     private String findMisspelledProviderSuggestion(String domain) {
         if (KNOWN_EMAIL_DOMAINS.contains(domain) || TEST_SAFE_DOMAINS.contains(domain)) {
             return null;
@@ -619,6 +714,13 @@ public class OrganizationInvitationService {
         return null;
     }
 
+    /**
+     * Computes the Levenshtein edit distance between two strings.
+     *
+     * @param a first string
+     * @param b second string
+     * @return minimum number of single-character insertions, deletions, or substitutions required to transform {@code a} into {@code b}
+     */
     private int levenshteinDistance(String a, String b) {
         int[][] dp = new int[a.length() + 1][b.length() + 1];
         for (int i = 0; i <= a.length(); i++) {
@@ -639,6 +741,12 @@ public class OrganizationInvitationService {
         return dp[a.length()][b.length()];
     }
 
+    /**
+     * Performs a JNDI DNS lookup for MX, A, or AAAA records to verify that a domain exists and can receive mail.
+     *
+     * @param domain domain name to query
+     * @return {@code true} if at least one MX, A, or AAAA record is present; {@code false} otherwise
+     */
     private boolean hasValidMailDnsRecord(String domain) {
         Hashtable<String, String> env = new Hashtable<>();
         env.put("java.naming.factory.initial", "com.sun.jndi.dns.DnsContextFactory");
@@ -662,6 +770,15 @@ public class OrganizationInvitationService {
         }
     }
 
+    /**
+     * Checks whether the given email already belongs to the target organization, either as the inviter,
+     * as an existing member email, or via a registered user account linked to the organization.
+     *
+     * @param organizationId  target organization ID
+     * @param normalizedEmail lowercase, trimmed email address to check
+     * @param inviter         optional inviter account to prevent self-invitation
+     * @return {@code true} if the email is already associated with the organization; {@code false} otherwise
+     */
     private boolean isEmailAlreadyPartOfOrganization(UUID organizationId, String normalizedEmail, UserAccount inviter) {
         if (organizationId == null || normalizedEmail == null || normalizedEmail.isBlank()) {
             return false;
@@ -678,6 +795,14 @@ public class OrganizationInvitationService {
                 .orElse(false);
     }
 
+    /**
+     * Normalizes a role string (trimming, uppercasing, and stripping any {@code ROLE_} prefix)
+     * and verifies that it is one of the allowed organization invitation roles.
+     *
+     * @param role raw role string
+     * @return normalized role name
+     * @throws IllegalArgumentException if the role is blank or not in {@link #ALLOWED_ROLES}
+     */
     private String normalizeAndValidateRole(String role) {
         if (role == null || role.isBlank()) {
             throw new IllegalArgumentException("Role cannot be blank.");
@@ -689,6 +814,12 @@ public class OrganizationInvitationService {
         return normalized;
     }
 
+    /**
+     * Verifies the signature and expiration of an invitation JWT and extracts its claims payload.
+     *
+     * @param token compact JWT string
+     * @return parsed JWT {@link Claims}
+     */
     private Claims parseInvitationClaims(String token) {
         return Jwts.parser()
                 .verifyWith(getSigningKey())
@@ -697,11 +828,22 @@ public class OrganizationInvitationService {
                 .getPayload();
     }
 
+    /**
+     * Decodes the Base64-encoded {@code jwtSecret} into an HMAC-SHA {@link SecretKey} for signing and verifying JWTs.
+     *
+     * @return HMAC-SHA signing key
+     */
     private SecretKey getSigningKey() {
         byte[] keyBytes = Decoders.BASE64.decode(jwtSecret);
         return Keys.hmacShaKeyFor(keyBytes);
     }
 
+    /**
+     * Constructs the frontend URL for joining an organization with the given invitation token as a query parameter.
+     *
+     * @param token invitation JWT token
+     * @return full join-organization URL, or an empty string if {@code token} is null or blank
+     */
     private String buildInvitationLink(String token) {
         if (token == null || token.isBlank()) {
             return "";
@@ -712,6 +854,18 @@ public class OrganizationInvitationService {
                 .toUriString();
     }
 
+    /**
+     * Renders and sends the HTML organization invitation email containing the organization details,
+     * assigned role, join link, and fallback invitation token.
+     *
+     * @param toEmail        recipient email address
+     * @param displayName    organization display name
+     * @param legalName      organization legal name
+     * @param role           invited role name
+     * @param invitationLink direct frontend URL to accept the invitation
+     * @param token          raw invitation JWT token for manual entry
+     * @return {@code true} if the email was sent successfully; {@code false} if {@code mailSender} is unconfigured or sending failed
+     */
     private boolean sendInvitationEmail(
             String toEmail,
             String displayName,
@@ -801,6 +955,16 @@ public class OrganizationInvitationService {
         }
     }
 
+    /**
+     * Maps an {@link OrganizationNetworkKey} invitation record and its related entities into an {@link InvitationResponse} DTO.
+     *
+     * @param k              persisted invitation network key entity
+     * @param org            target organization entity
+     * @param member         associated pending organization member entity (may be {@code null})
+     * @param invitationLink frontend join URL for the invitation
+     * @param emailSent      whether an invitation email was dispatched
+     * @return populated {@link InvitationResponse}
+     */
     private InvitationResponse toInvitationResponse(
             OrganizationNetworkKey k,
             Organization org,
