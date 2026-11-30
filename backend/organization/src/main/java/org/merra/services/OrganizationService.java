@@ -35,9 +35,11 @@ import org.merra.entities.embedded.ExternalLinksEmb;
 import org.merra.entities.embedded.FinancialYearEmb;
 import org.merra.entities.embedded.PaymentTermsEmb;
 import org.merra.enums.AddressEn;
+import org.merra.enums.OrganizationRole;
 import org.merra.enums.PaymentTermTypes;
 import org.merra.enums.PaymentTermsEn;
 import org.merra.enums.UserAccountStatusEn;
+import org.merra.security.OrganizationPrivilege;
 import org.merra.exception.ResourceAlreadyExistsException;
 import org.merra.exceptions.OrganizationExceptions;
 import org.merra.mapper.OrganizationAffiliationMapper;
@@ -426,9 +428,10 @@ public class OrganizationService {
 		OrganizationMembers member = new OrganizationMembers(newOrganization, user);
 		organizationMembersRepository.save(member);
 
-		// 10. Update user account ownership flags and persist changes in a single write
+		// 10. Update user account ownership flags and account-level role in a single write
 		user.setOwner(true);
 		user.setPartOfOrganization(true);
+		user.setRoles(OrganizationPrivilege.ROLE_USER);
 		userAccountRepository.save(user);
 
 		// 11. Cache tenant metadata in Redis
@@ -459,9 +462,10 @@ public class OrganizationService {
 		workspace.setLastActiveAt(OffsetDateTime.now());
 		userWorkspaceStateRepository.save(workspace);
 
-		// Evict cached principal details so newly created organization appears in affiliations
+		// Evict cached principal details and org member role cache
 		try {
 			redisTemplate.delete(RedisKeys.PRINCIPAL);
+			redisTemplate.delete(RedisKeys.getOrgMemberRoleKey(user.getUserId(), newOrganization.getId()));
 		} catch (Exception e) {
 			logger.warn("Failed to evict principal cache after creating organization: {}", e.getMessage());
 		}
@@ -641,12 +645,16 @@ public class OrganizationService {
 					&& memberUser.getProfileUrl() != null
 					&& !memberUser.getProfileUrl().isBlank();
 
+			String normalizedRole = OrganizationRole.fromStringOptional(om.getRole())
+					.map(OrganizationRole::name)
+					.orElse(om.getRole());
+
 			OrganizationMemberResponse dto = new OrganizationMemberResponse(
 					om.getId(),
 					memberUser != null ? memberUser.getUserId() : null,
 					fullName,
 					resolvedEmail,
-					om.getRole(),
+					normalizedRole,
 					om.getStatus(),
 					Boolean.TRUE.equals(om.getIsCreator()),
 					Boolean.TRUE.equals(om.getIsInvited()),
@@ -795,6 +803,120 @@ public class OrganizationService {
 
 		organizationRepository.save(currentOrganization);
 		return organizationMapper.toCurrentOrganizationResponse(currentOrganization);
+	}
+
+	/**
+	 * Updates the organization role for an existing member of the current organization.
+	 */
+	@Transactional
+	public OrganizationMemberResponse updateMemberRole(UUID memberId, String newRoleRaw) {
+		if (memberId == null) {
+			throw new IllegalArgumentException("Member ID cannot be null.");
+		}
+		Organization currentOrg = userWorkspaceStateRepository.findCurrentOrganizationByPrincipal()
+				.orElseThrow(() -> new EntityNotFoundException(OrganizationExceptions.NOT_FOUND_CURRENT_ORGANIZATION));
+
+		OrganizationMembers member = organizationMembersRepository
+				.findByIdAndOrganizationId(memberId, currentOrg.getId())
+				.orElseThrow(() -> new EntityNotFoundException("Organization member not found: " + memberId));
+
+		if (Boolean.TRUE.equals(member.getIsCreator())) {
+			throw new IllegalArgumentException("The organization creator's role cannot be changed.");
+		}
+
+		OrganizationRole newRole = OrganizationRole.fromString(newRoleRaw);
+		OrganizationRole currentRole = OrganizationRole.fromStringOptional(member.getRole()).orElse(null);
+
+		if (currentRole == OrganizationRole.ADMINISTRATOR
+				&& newRole != OrganizationRole.ADMINISTRATOR
+				&& UserAccountStatusEn.ACTIVE.name().equalsIgnoreCase(member.getStatus())
+				&& organizationMembersRepository.countActiveAdministrators(currentOrg.getId()) <= 1) {
+			throw new IllegalArgumentException("Cannot demote the last active administrator of the organization.");
+		}
+
+		member.setRole(newRole.name());
+		member.setDateUpdated(java.time.LocalDate.now());
+		OrganizationMembers saved = organizationMembersRepository.save(member);
+
+		UserAccount memberUser = saved.getUser();
+		if (memberUser != null && memberUser.getUserId() != null) {
+			evictMemberCaches(memberUser.getUserId(), currentOrg.getId());
+		}
+
+		return getOrganizationMembers().stream()
+				.filter(m -> memberId.equals(m.id()))
+				.findFirst()
+				.orElseGet(() -> new OrganizationMemberResponse(
+						saved.getId(),
+						memberUser != null ? memberUser.getUserId() : null,
+						memberUser != null ? memberUser.getFullName().orElse(null) : null,
+						saved.getEmail(),
+						saved.getRole(),
+						saved.getStatus(),
+						Boolean.TRUE.equals(saved.getIsCreator()),
+						Boolean.TRUE.equals(saved.getIsInvited()),
+						null,
+						saved.getInvitationDate(),
+						saved.getDateJoined(),
+						false));
+	}
+
+	/**
+	 * Removes a member from the current organization and reverts their account role to {@code ROLE_IDLE}
+	 * if they no longer belong to any active organization.
+	 */
+	@Transactional
+	public void removeMember(UUID memberId) {
+		if (memberId == null) {
+			throw new IllegalArgumentException("Member ID cannot be null.");
+		}
+		Organization currentOrg = userWorkspaceStateRepository.findCurrentOrganizationByPrincipal()
+				.orElseThrow(() -> new EntityNotFoundException(OrganizationExceptions.NOT_FOUND_CURRENT_ORGANIZATION));
+
+		OrganizationMembers member = organizationMembersRepository
+				.findByIdAndOrganizationId(memberId, currentOrg.getId())
+				.orElseThrow(() -> new EntityNotFoundException("Organization member not found: " + memberId));
+
+		if (Boolean.TRUE.equals(member.getIsCreator())) {
+			throw new IllegalArgumentException("The organization creator cannot be removed.");
+		}
+
+		OrganizationRole currentRole = OrganizationRole.fromStringOptional(member.getRole()).orElse(null);
+		if (currentRole == OrganizationRole.ADMINISTRATOR
+				&& UserAccountStatusEn.ACTIVE.name().equalsIgnoreCase(member.getStatus())
+				&& organizationMembersRepository.countActiveAdministrators(currentOrg.getId()) <= 1) {
+			throw new IllegalArgumentException("Cannot remove the last active administrator of the organization.");
+		}
+
+		UserAccount memberUser = member.getUser();
+		organizationMembersRepository.delete(member);
+		organizationMembersRepository.flush();
+
+		if (memberUser != null && memberUser.getUserId() != null) {
+			long remainingOrgs = organizationMembersRepository.countActiveMembershipsByUserId(memberUser.getUserId());
+			if (remainingOrgs == 0) {
+				memberUser.setPartOfOrganization(false);
+				memberUser.setRoles(OrganizationPrivilege.ROLE_IDLE);
+				userAccountRepository.save(memberUser);
+			}
+			userWorkspaceStateRepository.findByUserId(memberUser.getUserId())
+					.filter(ws -> ws.getCurrentOrganization() != null
+							&& currentOrg.getId().equals(ws.getCurrentOrganization().getId()))
+					.ifPresent(ws -> userWorkspaceStateRepository.deleteByUserId(memberUser.getUserId()));
+			evictMemberCaches(memberUser.getUserId(), currentOrg.getId());
+		}
+	}
+
+	private void evictMemberCaches(UUID userId, UUID organizationId) {
+		if (redisTemplate == null) {
+			return;
+		}
+		try {
+			redisTemplate.delete(RedisKeys.getOrgMemberRoleKey(userId, organizationId));
+			redisTemplate.delete(RedisKeys.PRINCIPAL);
+		} catch (Exception e) {
+			logger.warn("Failed to evict caches for user {} in org {}: {}", userId, organizationId, e.getMessage());
+		}
 	}
 
 	private void updateOrganizationAddresses(Organization org, List<CurrentOrganizationResponse.Contact.Address> addressDtos) {

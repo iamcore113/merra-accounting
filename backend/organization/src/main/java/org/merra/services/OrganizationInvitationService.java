@@ -29,12 +29,14 @@ import org.merra.entities.OrganizationMembers;
 import org.merra.entities.OrganizationNetworkKey;
 import org.merra.entities.UserAccount;
 import org.merra.entities.UserWorkspaceState;
+import org.merra.enums.OrganizationRole;
 import org.merra.enums.UserAccountStatusEn;
 import org.merra.exceptions.OrganizationExceptions;
 import org.merra.repositories.OrganizationMembersRepository;
 import org.merra.repositories.OrganizationNetworkKeyRepository;
 import org.merra.repositories.UserAccountRepository;
 import org.merra.repositories.UserWorkspaceStateRepository;
+import org.merra.security.OrganizationPrivilege;
 import org.merra.utilities.RedisKeys;
 import org.merra.utilities.SecurityUtils;
 import org.slf4j.Logger;
@@ -68,11 +70,13 @@ public class OrganizationInvitationService {
     private static final SecureRandom SECURE_RANDOM = new SecureRandom();
     private static final String INVITATION_TOKEN_TYPE = "ORGANIZATION_INVITATION";
     private static final Set<String> ALLOWED_ROLES = Set.of(
-            UserAccountStatusEn.ADVISOR.name(),
-            UserAccountStatusEn.STANDARD.name(),
-            UserAccountStatusEn.INVOICE_ONLY.name(),
-            UserAccountStatusEn.READ_ONLY.name(),
-            UserAccountStatusEn.MEMBER.name()
+            OrganizationRole.ADMINISTRATOR.name(),
+            OrganizationRole.STANDARD.name(),
+            OrganizationRole.SALES.name(),
+            OrganizationRole.PURCHASES.name(),
+            OrganizationRole.SALES_AND_PURCHASES.name(),
+            OrganizationRole.DRAFT_SALES_AND_PURCHASES.name(),
+            OrganizationRole.VIEWER.name()
     );
     private static final Pattern STRICT_EMAIL_PATTERN = Pattern.compile(
             "^[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(\\.[A-Za-z0-9-]+)*\\.[A-Za-z]{2,24}$"
@@ -465,7 +469,7 @@ public class OrganizationInvitationService {
         }
 
         user.setPartOfOrganization(true);
-        user.setRoles(role);
+        user.setRoles(OrganizationPrivilege.ROLE_USER);
         userAccountRepository.save(user);
 
         UserWorkspaceState workspace = userWorkspaceStateRepository.findByUser(user)
@@ -480,6 +484,7 @@ public class OrganizationInvitationService {
         try {
             if (redisTemplate != null) {
                 redisTemplate.delete(RedisKeys.PRINCIPAL);
+                redisTemplate.delete(RedisKeys.getOrgMemberRoleKey(user.getUserId(), organization.getId()));
             }
         } catch (Exception e) {
             logger.warn("Failed to evict principal cache after accepting invitation: {}", e.getMessage());
@@ -573,7 +578,7 @@ public class OrganizationInvitationService {
         user.setIsEnabled(false);
         user.setVerificationToken(null);
         user.setPartOfOrganization(true);
-        user.setRoles(role);
+        user.setRoles(OrganizationPrivilege.ROLE_USER);
         UserAccount savedUser = userAccountRepository.save(user);
 
         if (existingUserOpt.isEmpty() && userAccountService != null) {
@@ -612,6 +617,7 @@ public class OrganizationInvitationService {
         try {
             if (redisTemplate != null) {
                 redisTemplate.delete(RedisKeys.PRINCIPAL);
+                redisTemplate.delete(RedisKeys.getOrgMemberRoleKey(savedUser.getUserId(), organization.getId()));
             }
         } catch (Exception e) {
             logger.warn("Failed to evict principal cache after registering and accepting invitation: {}", e.getMessage());
@@ -636,7 +642,7 @@ public class OrganizationInvitationService {
      * If {@code isRefreshToken} is true and {@code duration <= 365}, {@code duration} is interpreted as days.
      *
      * @param userEmail      email address set as the JWT subject
-     * @param role           user role claim (defaults to {@code MEMBER} if null)
+     * @param role           user role claim (defaults to {@code ROLE_USER} if null)
      * @param duration       token lifetime in milliseconds (or days when {@code isRefreshToken} is true and {@code duration <= 365})
      * @param isRefreshToken whether the token is a refresh token
      * @return compact signed JWT string
@@ -648,7 +654,7 @@ public class OrganizationInvitationService {
         Date now = new Date();
         Date exp = new Date(now.getTime() + durationMs);
         return Jwts.builder()
-                .claims(Map.of("role", role != null ? role : UserAccountStatusEn.MEMBER.name()))
+                .claims(Map.of("role", role != null ? role : OrganizationPrivilege.ROLE_USER))
                 .subject(userEmail)
                 .issuedAt(now)
                 .expiration(exp)
@@ -807,7 +813,7 @@ public class OrganizationInvitationService {
         if (role == null || role.isBlank()) {
             throw new IllegalArgumentException("Role cannot be blank.");
         }
-        String normalized = role.trim().toUpperCase().replace("ROLE_", "");
+        String normalized = OrganizationRole.fromString(role).name();
         if (!ALLOWED_ROLES.contains(normalized)) {
             throw new IllegalArgumentException("Unsupported invitation role: " + role);
         }

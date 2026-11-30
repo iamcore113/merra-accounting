@@ -19,11 +19,16 @@ public class RedisKeys {
     public static final String COUNTRY_METADATA = "country_metadata";
     public static final String INVOICE_METADATA = "invoice_metadata";
     public static final String TENANT_INFO_PREFIX = "tenant_info:";
+    public static final String ORG_MEMBER_ROLE_PREFIX = "org_member_role:";
     public static final String BLACKLIST_TOKEN_PREFIX = "blacklist:";
     public static final String USER_LOGOUT_EPOCH_PREFIX = "user_epoch:";
 
     public static String getTenantInfoKey(Object orgId) {
         return TENANT_INFO_PREFIX + orgId;
+    }
+
+    public static String getOrgMemberRoleKey(Object userId, Object orgId) {
+        return ORG_MEMBER_ROLE_PREFIX + userId + ":" + orgId;
     }
 
     public static String getBlacklistKey(String token) {

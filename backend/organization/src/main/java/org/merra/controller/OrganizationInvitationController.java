@@ -13,6 +13,7 @@ import org.merra.dto.VerifyInvitationResponse;
 import org.merra.services.OrganizationInvitationService;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -34,6 +35,7 @@ public class OrganizationInvitationController {
         this.invitationService = invitationService;
     }
 
+    @PreAuthorize("hasAuthority('ORG_INVITATIONS_MANAGE')")
     @GetMapping
     public ResponseEntity<ApiResponse<List<InvitationResponse>>> getInvitations() {
         List<InvitationResponse> invitations = invitationService.getOrganizationInvitations();
@@ -45,6 +47,7 @@ public class OrganizationInvitationController {
         return ResponseEntity.ok(response);
     }
 
+    @PreAuthorize("hasAuthority('ORG_INVITATIONS_MANAGE')")
     @PostMapping("create")
     public ResponseEntity<ApiResponse<InvitationResponse>> createInvitation(
             @Valid @RequestBody CreateInvitationRequest request) {
@@ -60,6 +63,7 @@ public class OrganizationInvitationController {
         return ResponseEntity.status(HttpStatus.CREATED).body(response);
     }
 
+    @PreAuthorize("hasAuthority('ORG_INVITATIONS_MANAGE')")
     @DeleteMapping("{id}")
     public ResponseEntity<ApiResponse<Void>> revokeInvitation(@PathVariable("id") UUID id) {
         invitationService.revokeInvitation(id);

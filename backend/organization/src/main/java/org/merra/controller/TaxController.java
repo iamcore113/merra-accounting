@@ -4,6 +4,7 @@ import org.merra.api.ApiResponse;
 import org.merra.dto.InvoiceTaxEligibilityResponse;
 import org.merra.services.TaxService;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
@@ -25,6 +26,7 @@ public class TaxController {
      * @return - {@linkplain ResponseEntity} object type that holds
      *         {@linkplain ApiResponse} type.
      */
+    @PreAuthorize("hasAuthority('TAX_READ')")
     @GetMapping("eligibility")
     public ResponseEntity<ApiResponse<InvoiceTaxEligibilityResponse>> checkInvoiceTaxEligibility() {
         ApiResponse<InvoiceTaxEligibilityResponse> response = new ApiResponse<>();

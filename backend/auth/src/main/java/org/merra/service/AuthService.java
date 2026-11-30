@@ -36,11 +36,11 @@ import org.merra.dto.VisitorAccessToken;
 import io.jsonwebtoken.ExpiredJwtException;
 import io.jsonwebtoken.JwtException;
 import org.merra.entities.UserAccount;
-import org.merra.enums.UserAccountStatusEn;
 import org.merra.exception.AccountNotActivatedException;
 import org.merra.exception.EmailAlreadyEnabledException;
 import org.merra.multitenancy.UserWorkspaceManager;
 import org.merra.repositories.UserAccountRepository;
+import org.merra.security.OrganizationPrivilege;
 import org.merra.services.UserAccountService;
 import org.merra.utilities.RedisKeys;
 import org.merra.utilities.SecurityUtils;
@@ -93,12 +93,8 @@ public class AuthService {
   @Value("${app.password-reset.cooldown-days:14}")
   private long passwordResetCooldownDays;
 
-  private final static String ROLE_ADVISOR = UserAccountStatusEn.ADVISOR.toString();
-  private final static String ROLE_VISITOR = UserAccountStatusEn.VISITOR.toString();
-  private final static String ROLE_STANDARD = UserAccountStatusEn.STANDARD.toString();
-  private final static String ROLE_READ_ONLY = UserAccountStatusEn.READ_ONLY.toString();
-  private final static String ROLE_INVOICE_ONLY = UserAccountStatusEn.INVOICE_ONLY.toString();
-  private final static String ROLE_IDLE = UserAccountStatusEn.IDLE.toString();
+  private static final String ROLE_IDLE = OrganizationPrivilege.ROLE_IDLE;
+  private static final String ROLE_USER = OrganizationPrivilege.ROLE_USER;
 
   /** 24 hours duration (in milliseconds) for the 4-digit activation PIN code. */
   public static final long PIN_VERIFICATION_DURATION_MS = 24L * 60 * 60 * 1000L;
@@ -270,16 +266,11 @@ public class AuthService {
   }
 
   private VerifiedAccountResponse activateUserAccount(UserAccount findAccount) {
-    String existingRole = findAccount.getRoles();
-    boolean hasOrganizationRole = findAccount.isPartOfOrganization()
-        && existingRole != null
-        && !existingRole.isBlank()
-        && !existingRole.toUpperCase().contains(ROLE_IDLE);
-    String assignedRole = hasOrganizationRole
-        ? existingRole.replace("ROLE_", "")
+    String assignedRole = findAccount.isPartOfOrganization()
+        ? ROLE_USER
         : ROLE_IDLE;
 
-    // Enable the account, clear the verification token, and preserve organization role if already joined
+    // Enable the account, clear the verification token, and assign account-level ROLE_* state
     findAccount.setVerificationToken(null);
     findAccount.setIsEnabled(true);
     findAccount.setRoles(assignedRole);

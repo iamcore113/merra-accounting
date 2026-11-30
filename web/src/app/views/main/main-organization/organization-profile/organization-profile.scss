@@ -958,7 +958,7 @@
             border-color: #bfdbfe;
           }
 
-          &.role-advisor {
+          &.role-administrator {
             background-color: #f3e8ff;
             color: #7e22ce;
             border-color: #e9d5ff;
@@ -970,13 +970,31 @@
             border-color: #bbf7d0;
           }
 
-          &.role-invoice {
+          &.role-sales {
             background-color: #ecfeff;
             color: #0e7490;
             border-color: #a5f3fc;
           }
 
-          &.role-readonly {
+          &.role-purchases {
+            background-color: #fff7ed;
+            color: #c2410c;
+            border-color: #fed7aa;
+          }
+
+          &.role-sales-purchases {
+            background-color: #eef2ff;
+            color: #4338ca;
+            border-color: #c7d2fe;
+          }
+
+          &.role-draft {
+            background-color: #fefce8;
+            color: #a16207;
+            border-color: #fde68a;
+          }
+
+          &.role-viewer {
             background-color: #f8fafc;
             color: #475569;
             border-color: #cbd5e1;

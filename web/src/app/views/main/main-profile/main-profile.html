@@ -662,7 +662,7 @@
                       <span class="affiliated-name">{{ org.organizationName }}</span>
                     </div>
                   </div>
-                  <span class="role-chip" [class.creator-role]="org.role === 'CREATOR'">{{ org.role }}</span>
+                  <span class="role-chip" [class.creator-role]="org.role === 'ADMINISTRATOR' || org.role === 'CREATOR'">{{ org.role.replaceAll('_', ' ') }}</span>
                 </div>
               }
             </div>

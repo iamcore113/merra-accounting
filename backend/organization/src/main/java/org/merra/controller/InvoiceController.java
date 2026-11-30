@@ -12,6 +12,7 @@ import org.merra.dto.UpdateInvoiceResponse;
 import org.merra.services.InvoiceService;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
@@ -34,6 +35,7 @@ public class InvoiceController {
 		this.invoicesService = invoicesService;
 	}
 
+	@PreAuthorize("hasAnyAuthority('SALES_READ', 'PURCHASES_READ')")
 	@GetMapping(path = "metadata")
 	public ResponseEntity<ApiResponse<InvoiceMetaDataResponse>> metadata() {
 		InvoiceMetaDataResponse metadata = invoicesService.metadata();
@@ -45,6 +47,7 @@ public class InvoiceController {
 		return ResponseEntity.ok(response);
 	}
 
+	@PreAuthorize("hasAnyAuthority('SALES_READ', 'PURCHASES_READ')")
 	@GetMapping("check-invoice-number")
 	public ResponseEntity<ApiResponse<Boolean>> checkInvoiceNumber(
 			@RequestParam("invoiceNumber") String invoiceNumber) {
@@ -56,6 +59,7 @@ public class InvoiceController {
 		return ResponseEntity.ok(response);
 	}
 
+	@PreAuthorize("hasAnyAuthority('SALES_READ', 'PURCHASES_READ')")
 	@GetMapping("all")
 	public ResponseEntity<ApiResponse<List<InvoiceListResponse>>> allInvoices() {
 		List<InvoiceListResponse> invoices = invoicesService.getAllInvoicesByCurrentOrganization();
@@ -66,6 +70,7 @@ public class InvoiceController {
 		return ResponseEntity.ok(response);
 	}
 
+	@PreAuthorize("hasAnyAuthority('SALES_READ', 'PURCHASES_READ')")
 	@GetMapping("{invoiceId}")
 	public ResponseEntity<ApiResponse<InvoiceDetailResponse>> getInvoice(@PathVariable("invoiceId") UUID invoiceId) {
 		InvoiceDetailResponse invoice = invoicesService.getInvoiceDetail(invoiceId);
@@ -82,6 +87,7 @@ public class InvoiceController {
 	 * @param request - accepts {@linkplain CreateInvoiceRequest} object type
 	 * @return
 	 */
+	@PreAuthorize("hasAnyAuthority('SALES_DRAFT', 'PURCHASES_DRAFT', 'SALES_APPROVE', 'PURCHASES_APPROVE')")
 	@PostMapping("new")
 	public ResponseEntity<ApiResponse<Void>> newInvoice(@Valid @RequestBody CreateInvoiceRequest request) {
 		invoicesService.createNewInvoiceObject(request);
@@ -92,6 +98,7 @@ public class InvoiceController {
 		return ResponseEntity.ok(response);
 	}
 
+	@PreAuthorize("hasAnyAuthority('SALES_DRAFT', 'PURCHASES_DRAFT', 'SALES_APPROVE', 'PURCHASES_APPROVE')")
 	@PutMapping("{invoiceId}")
 	public ResponseEntity<ApiResponse<InvoiceDetailResponse>> updateInvoice(
 			@PathVariable("invoiceId") UUID invoiceId,
@@ -105,6 +112,7 @@ public class InvoiceController {
 		return ResponseEntity.ok(response);
 	}
 
+	@PreAuthorize("hasAnyAuthority('SALES_DRAFT', 'PURCHASES_DRAFT', 'SALES_APPROVE', 'PURCHASES_APPROVE', 'SALES_VOID', 'PURCHASES_VOID', 'SALES_DELETE', 'PURCHASES_DELETE')")
 	@PatchMapping("{invoiceId}/status")
 	public ResponseEntity<ApiResponse<UpdateInvoiceResponse>> updateInvoiceStatus(
 			@PathVariable("invoiceId") UUID invoiceId,
@@ -118,6 +126,7 @@ public class InvoiceController {
 		return ResponseEntity.ok(response);
 	}
 
+	@PreAuthorize("hasAnyAuthority('SALES_DELETE', 'PURCHASES_DELETE')")
 	@DeleteMapping("{invoiceId}")
 	public ResponseEntity<ApiResponse<Void>> deleteInvoice(@PathVariable("invoiceId") UUID invoiceId) {
 		invoicesService.deleteInvoice(invoiceId);

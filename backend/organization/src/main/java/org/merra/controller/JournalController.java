@@ -8,6 +8,7 @@ import org.merra.dto.JournalResponse;
 import org.merra.services.JournalService;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -25,6 +26,7 @@ public class JournalController {
 		this.journalService = journalService;
 	}
 
+	@PreAuthorize("hasAuthority('JOURNAL_READ')")
 	@GetMapping("all")
 	public ResponseEntity<ApiResponse<List<JournalResponse>>> getAllJournals() {
 		List<JournalResponse> journals = journalService.getAllJournalsByCurrentOrganization();
@@ -36,6 +38,7 @@ public class JournalController {
 		return ResponseEntity.ok(response);
 	}
 
+	@PreAuthorize("hasAuthority('JOURNAL_READ')")
 	@GetMapping("{journalId}")
 	public ResponseEntity<ApiResponse<JournalResponse>> getJournalById(
 			@PathVariable("journalId") UUID journalId) {
@@ -48,6 +51,7 @@ public class JournalController {
 		return ResponseEntity.ok(response);
 	}
 
+	@PreAuthorize("hasAuthority('JOURNAL_READ')")
 	@GetMapping("invoice/{invoiceId}")
 	public ResponseEntity<ApiResponse<List<JournalResponse>>> getJournalsByInvoiceId(
 			@PathVariable("invoiceId") UUID invoiceId) {

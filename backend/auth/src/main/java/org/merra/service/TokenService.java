@@ -7,8 +7,8 @@ import org.merra.config.JwtUtils;
 import org.merra.dto.JwtTokens;
 import org.merra.dto.ValidateTokenResponse;
 import org.merra.entities.UserAccount;
-import org.merra.enums.UserAccountStatusEn;
 import org.merra.repositories.UserAccountRepository;
+import org.merra.security.OrganizationPrivilege;
 import org.merra.services.UserAccountService;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -23,11 +23,7 @@ import jakarta.persistence.EntityNotFoundException;
 @Service
 public class TokenService {
     private static final Logger logger = LoggerFactory.getLogger(TokenService.class);
-    private final static String ROLE_ADVISOR = UserAccountStatusEn.ADVISOR.toString();
-    private final static String ROLE_STANDARD = UserAccountStatusEn.STANDARD.toString();
-    private final static String ROLE_READ_ONLY = UserAccountStatusEn.READ_ONLY.toString();
-    private final static String ROLE_INVOICE_ONLY = UserAccountStatusEn.INVOICE_ONLY.toString();
-    private final static String ROLE_IDLE = UserAccountStatusEn.IDLE.toString();
+    private static final String ROLE_IDLE = OrganizationPrivilege.ROLE_IDLE;
 
     @Value("${token.access-token-duration}")
     private long forAccessToken;

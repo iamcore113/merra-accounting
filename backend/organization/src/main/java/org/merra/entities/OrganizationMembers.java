@@ -3,6 +3,7 @@ package org.merra.entities;
 import java.time.LocalDate;
 import java.util.UUID;
 
+import org.merra.enums.OrganizationRole;
 import org.merra.enums.UserAccountStatusEn;
 import org.springframework.format.annotation.DateTimeFormat;
 
@@ -77,7 +78,7 @@ public class OrganizationMembers {
 		this.email = user != null ? user.getEmail() : null;
 		this.isCreator = true;
 		this.isInvited = false;
-		this.role = UserAccountStatusEn.CREATOR.name();
+		this.role = OrganizationRole.ADMINISTRATOR.name();
 		this.dateJoined = LocalDate.now();
 	}
 

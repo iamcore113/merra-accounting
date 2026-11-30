@@ -18,6 +18,7 @@ import org.merra.dto.UpdateContactRequest;
 import org.merra.services.ContactService;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -49,6 +50,7 @@ public class ContactController {
 	 * @return A {@link ResponseEntity} containing an {@link ApiResponse} whose data
 	 *         payload is a list of {@link ContactsByOrganizationResponse} items.
 	 */
+	@PreAuthorize("hasAuthority('CONTACT_READ')")
 	@GetMapping("all")
 	public ResponseEntity<ApiResponse<List<ContactsByOrganizationResponse>>> contactByOrganization() {
 		List<ContactsByOrganizationResponse> contacts = contactService.getContactsByOrganizationId();
@@ -59,6 +61,7 @@ public class ContactController {
 		return ResponseEntity.ok(response);
 	}
 
+	@PreAuthorize("hasAnyAuthority('CONTACT_CUSTOMER_WRITE', 'CONTACT_SUPPLIER_WRITE', 'CONTACT_WRITE')")
 	@PostMapping("new")
 	public ResponseEntity<ApiResponse<ContactResponse>> newContact(@RequestBody @Valid NewContactrequest request) {
 		var res = contactService.newSimpleContact(request);
@@ -70,6 +73,7 @@ public class ContactController {
 		return ResponseEntity.ok(response);
 	}
 
+	@PreAuthorize("hasAuthority('CONTACT_READ')")
 	@GetMapping("check-account-number")
 	public ResponseEntity<ApiResponse<ContactAccountNumberExistsResponse>> checkAccountNumber(
 			@RequestParam("accountNumber") String accountNumber) {
@@ -81,6 +85,7 @@ public class ContactController {
 		return ResponseEntity.ok(response);
 	}
 
+	@PreAuthorize("hasAuthority('CONTACT_READ')")
 	@GetMapping("{id}")
 	public ResponseEntity<ApiResponse<ContactDetailResponse>> getContactById(@PathVariable("id") java.util.UUID contactId) {
 		ContactDetailResponse detail = contactService.getContactById(contactId);
@@ -91,6 +96,7 @@ public class ContactController {
 		return ResponseEntity.ok(response);
 	}
 
+	@PreAuthorize("hasAnyAuthority('CONTACT_CUSTOMER_WRITE', 'CONTACT_SUPPLIER_WRITE', 'CONTACT_WRITE')")
 	@PutMapping("{id}")
 	public ResponseEntity<ApiResponse<ContactDetailResponse>> updateContact(
 			@PathVariable("id") java.util.UUID contactId,
@@ -104,6 +110,7 @@ public class ContactController {
 		return ResponseEntity.ok(response);
 	}
 
+	@PreAuthorize("hasAnyAuthority('CONTACT_CUSTOMER_WRITE', 'CONTACT_SUPPLIER_WRITE', 'CONTACT_WRITE')")
 	@DeleteMapping("{id}")
 	public ResponseEntity<ApiResponse<Void>> deleteContact(@PathVariable("id") java.util.UUID contactId) {
 		contactService.deleteContact(contactId);

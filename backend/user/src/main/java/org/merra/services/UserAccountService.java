@@ -10,7 +10,6 @@ import org.merra.dto.UserPersonalInformationRequest;
 import org.merra.dto.UserPersonalInformationResponse;
 import org.merra.entities.UserAccount;
 import org.merra.entities.UserAccountSettings;
-import org.merra.enums.Roles;
 import org.merra.enums.UserAccountStatusEn;
 import org.merra.mapper.UserMapper;
 import org.merra.repositories.UserAccountRepository;
@@ -88,18 +87,6 @@ public class UserAccountService {
 				.orElseThrow(() -> new NoSuchElementException("Authenticated user not found in the database."));
 
 		return findAuthUser;
-	}
-
-	public String retrieveRole(String role) {
-		if (role.equals(Roles.SUBSCRIBER.toString())) {
-			return Roles.SUBSCRIBER.toString();
-		} else if (role.equals(Roles.READ_ONLY.toString())) {
-			return Roles.READ_ONLY.toString();
-		} else if (role.equals(Roles.INVOICE_ONLY.toString())) {
-			return Roles.READ_ONLY.toString();
-		} else {
-			return "n/a";
-		}
 	}
 
 	public void enableUserAccount(UUID userId) {

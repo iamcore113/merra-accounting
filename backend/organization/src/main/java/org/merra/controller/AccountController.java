@@ -11,6 +11,7 @@ import org.merra.dto.CreateAccountRequest;
 import org.merra.services.AccountService;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -32,6 +33,7 @@ public class AccountController {
 		this.accountService = accountService;
 	}
 
+	@PreAuthorize("hasAuthority('ACCOUNT_READ')")
 	@GetMapping("all")
 	public ResponseEntity<ApiResponse<List<AccountByOrganizationResponse>>> getAllAccounts() {
 		List<AccountByOrganizationResponse> accounts = accountService.getAccountsByCurrentOrganization();
@@ -43,6 +45,7 @@ public class AccountController {
 		return ResponseEntity.ok(response);
 	}
 
+	@PreAuthorize("hasAuthority('ACCOUNT_READ')")
 	@GetMapping("metadata")
 	public ResponseEntity<ApiResponse<AccountMetadataResponse>> getAccountMetadata() {
 		AccountMetadataResponse metadata = accountService.getAccountMetadata();
@@ -54,6 +57,7 @@ public class AccountController {
 		return ResponseEntity.ok(response);
 	}
 
+	@PreAuthorize("hasAuthority('ACCOUNT_READ')")
 	@GetMapping("check-code")
 	public ResponseEntity<ApiResponse<AccountCodeExistsResponse>> checkCodeExists(
 			@RequestParam("code") String code) {
@@ -66,6 +70,7 @@ public class AccountController {
 		return ResponseEntity.ok(response);
 	}
 
+	@PreAuthorize("hasAuthority('ACCOUNT_WRITE')")
 	@PostMapping("new")
 	public ResponseEntity<ApiResponse<AccountByOrganizationResponse>> createAccount(
 			@Valid @RequestBody CreateAccountRequest request) {
@@ -78,6 +83,7 @@ public class AccountController {
 		return ResponseEntity.status(HttpStatus.CREATED).body(response);
 	}
 
+	@PreAuthorize("hasAuthority('ACCOUNT_WRITE')")
 	@PutMapping("{accountId}")
 	public ResponseEntity<ApiResponse<AccountByOrganizationResponse>> updateAccount(
 			@PathVariable("accountId") UUID accountId,
@@ -91,6 +97,7 @@ public class AccountController {
 		return ResponseEntity.ok(response);
 	}
 
+	@PreAuthorize("hasAuthority('ACCOUNT_WRITE')")
 	@PatchMapping("{accountId}/status")
 	public ResponseEntity<ApiResponse<AccountByOrganizationResponse>> updateAccountStatus(
 			@PathVariable("accountId") UUID accountId,

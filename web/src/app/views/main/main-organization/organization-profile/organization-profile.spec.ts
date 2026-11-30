@@ -77,7 +77,7 @@ describe('OrganizationProfile', () => {
           userId: 'user-1',
           fullName: 'Alice Founder',
           email: 'alice@merra.com',
-          role: 'CREATOR',
+          role: 'ADMINISTRATOR',
           status: 'ACTIVE',
           isCreator: true,
           isInvited: false,
@@ -88,7 +88,7 @@ describe('OrganizationProfile', () => {
           userId: null,
           fullName: null,
           email: 'pending@merra.com',
-          role: 'ADVISOR',
+          role: 'ADMINISTRATOR',
           status: 'PENDING',
           isCreator: false,
           isInvited: true,
@@ -166,9 +166,9 @@ describe('OrganizationProfile', () => {
     const compiled = fixture.nativeElement as HTMLElement;
     expect(compiled.textContent).toContain('Organization Members');
     expect(compiled.textContent).toContain('Alice Founder');
-    expect(compiled.textContent).toContain('Creator (Owner)');
+    expect(compiled.textContent).toContain('Administrator (Owner)');
     expect(compiled.textContent).toContain('pending@merra.com');
-    expect(compiled.textContent).toContain('Advisor (Administrator)');
+    expect(compiled.textContent).toContain('Administrator');
     expect(compiled.textContent).toContain('Pending Invitee');
 
     component.setMemberFilter('PENDING');

@@ -12,6 +12,7 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.HttpStatusCode;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.validation.FieldError;
 import org.springframework.validation.ObjectError;
@@ -135,6 +136,14 @@ public class CustomRestExceptionHandler extends ResponseEntityExceptionHandler {
                 ex.getSupportedMediaTypes().forEach(t -> builder.append(t + ", "));
 
                 ApiError apiError = new ApiError(ex.getLocalizedMessage(), false, HttpStatus.UNSUPPORTED_MEDIA_TYPE);
+                return new ResponseEntity<Object>(
+                                apiError, new HttpHeaders(), apiError.getResponse());
+        }
+
+        @ExceptionHandler({ AccessDeniedException.class })
+        public ResponseEntity<Object> accessDeniedException(AccessDeniedException ex) {
+                ApiError apiError = new ApiError(
+                                ex.getLocalizedMessage(), false, HttpStatus.FORBIDDEN);
                 return new ResponseEntity<Object>(
                                 apiError, new HttpHeaders(), apiError.getResponse());
         }

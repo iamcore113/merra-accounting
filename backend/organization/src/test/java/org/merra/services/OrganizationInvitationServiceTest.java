@@ -148,7 +148,7 @@ class OrganizationInvitationServiceTest {
         });
 
         InvitationResponse created = service.createInvitation(
-                new CreateInvitationRequest("invitee@example.com", "ADVISOR", false)
+                new CreateInvitationRequest("invitee@example.com", "ADMINISTRATOR", false)
         );
         assertFalse(created.emailSent());
         verify(mailSender, never()).send(any(MimeMessage.class));
@@ -163,7 +163,7 @@ class OrganizationInvitationServiceTest {
         assertEquals("invitee@example.com", verified.inviteeEmail());
         assertEquals("Acme Accounting", verified.organizationDisplayName());
         assertEquals("Acme Accounting LLC", verified.organizationLegalName());
-        assertEquals("ADVISOR", verified.role());
+        assertEquals("ADMINISTRATOR", verified.role());
         assertFalse(verified.accountExists());
 
         // Now accept as the invitee user
@@ -178,7 +178,8 @@ class OrganizationInvitationServiceTest {
         AcceptInvitationResponse accepted = service.acceptInvitation(created.invitationToken());
 
         assertEquals(organization.getId(), accepted.organizationId());
-        assertEquals("ADVISOR", accepted.role());
+        assertEquals("ADMINISTRATOR", accepted.role());
+        assertEquals("ROLE_USER", inviteeUser.getRoles());
         assertTrue(inviteeUser.isPartOfOrganization());
         assertFalse(storedHolder[0].getIsActive());
         verify(membersRepository, times(2)).save(any(OrganizationMembers.class));

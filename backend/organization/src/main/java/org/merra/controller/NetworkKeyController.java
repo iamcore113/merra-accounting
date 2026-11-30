@@ -10,6 +10,7 @@ import org.merra.dto.ResolveNetworkKeyResponse;
 import org.merra.services.NetworkKeyService;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -29,6 +30,7 @@ public class NetworkKeyController {
         this.networkKeyService = networkKeyService;
     }
 
+    @PreAuthorize("hasAuthority('ORG_NETWORK_KEY_MANAGE')")
     @GetMapping
     public ResponseEntity<ApiResponse<List<NetworkKeyResponse>>> getActiveKeys() {
         List<NetworkKeyResponse> keys = networkKeyService.getOrganizationKeys();
@@ -40,6 +42,7 @@ public class NetworkKeyController {
         return ResponseEntity.ok(response);
     }
 
+    @PreAuthorize("hasAuthority('ORG_NETWORK_KEY_MANAGE')")
     @PostMapping("generate")
     public ResponseEntity<ApiResponse<NetworkKeyResponse>> generateKey(
             @RequestBody(required = false) GenerateNetworkKeyRequest request) {
@@ -53,6 +56,7 @@ public class NetworkKeyController {
         return ResponseEntity.status(HttpStatus.CREATED).body(response);
     }
 
+    @PreAuthorize("hasAuthority('ORG_NETWORK_KEY_MANAGE')")
     @DeleteMapping("{id}")
     public ResponseEntity<ApiResponse<Void>> deleteKey(@PathVariable("id") UUID keyId) {
         networkKeyService.deleteNetworkKey(keyId);
@@ -63,6 +67,7 @@ public class NetworkKeyController {
         return ResponseEntity.ok(response);
     }
 
+    @PreAuthorize("hasAuthority('CONTACT_READ')")
     @GetMapping("resolve")
     public ResponseEntity<ApiResponse<ResolveNetworkKeyResponse>> resolveKey(
             @RequestParam("key") String networkKey) {

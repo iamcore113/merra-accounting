@@ -33,7 +33,7 @@ describe('SelectOrganization', () => {
                     {
                       organizationId: '11111111-1111-1111-1111-111111111111',
                       organizationName: 'Merra Accounting Co',
-                      role: 'CREATOR',
+                      role: 'ADMINISTRATOR',
                     },
                   ],
                 },

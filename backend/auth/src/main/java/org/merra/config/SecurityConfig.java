@@ -2,17 +2,24 @@ package org.merra.config;
 
 import java.util.Arrays;
 
-import org.merra.enums.UserAccountStatusEn;
+import org.aopalliance.intercept.MethodInvocation;
+import org.merra.enums.OrganizationRole;
+import org.merra.security.OrganizationPrivilege;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.web.servlet.FilterRegistrationBean;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpMethod;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
+import org.springframework.security.access.expression.method.DefaultMethodSecurityExpressionHandler;
+import org.springframework.security.access.expression.method.MethodSecurityExpressionHandler;
 import org.springframework.security.access.hierarchicalroles.RoleHierarchy;
 import org.springframework.security.access.hierarchicalroles.RoleHierarchyImpl;
 import org.springframework.security.authentication.AuthenticationManager;
 import org.springframework.security.authentication.AuthenticationProvider;
 import org.springframework.security.authentication.dao.DaoAuthenticationProvider;
+import org.springframework.security.authorization.DefaultAuthorizationManagerFactory;
 import org.springframework.security.config.annotation.authentication.configuration.AuthenticationConfiguration;
 import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
@@ -35,24 +42,20 @@ public class SecurityConfig {
     @Value("${app.frontend.url}")
     private String frontendUrl;
 
-    private final static String ROLE_ADVISOR = UserAccountStatusEn.ADVISOR.toString();
-    private final static String ROLE_MEMBER = UserAccountStatusEn.MEMBER.toString();
-    private final static String ROLE_STANDARD = UserAccountStatusEn.STANDARD.toString();
-    private final static String ROLE_READ_ONLY = UserAccountStatusEn.READ_ONLY.toString();
-    private final static String ROLE_INVOICE_ONLY = UserAccountStatusEn.INVOICE_ONLY.toString();
-    private final static String ROLE_IDLE = UserAccountStatusEn.IDLE.toString();
-
     private final AuthEntrypointJwt unAuthorizedHandler;
     private final CustomUserDetailsService customUserDetailsService;
     private final TokenFilter tokenFilter;
+    private final OrganizationSecurityFilter organizationSecurityFilter;
 
     public SecurityConfig(
             AuthEntrypointJwt unAuthorizedHandler,
             TokenFilter tokenFilter,
+            OrganizationSecurityFilter organizationSecurityFilter,
             CustomUserDetailsService customUserDetailsService) {
         this.unAuthorizedHandler = unAuthorizedHandler;
         this.customUserDetailsService = customUserDetailsService;
         this.tokenFilter = tokenFilter;
+        this.organizationSecurityFilter = organizationSecurityFilter;
     }
 
     @Bean
@@ -107,13 +110,71 @@ public class SecurityConfig {
     }
 
     @Bean
+    public FilterRegistrationBean<OrganizationSecurityFilter> registrationOrganizationSecurityFilter(
+            OrganizationSecurityFilter filter) {
+        FilterRegistrationBean<OrganizationSecurityFilter> registration = new FilterRegistrationBean<>(filter);
+        registration.setEnabled(false);
+        return registration;
+    }
+
+    @Bean
     public static RoleHierarchy roleHierarchy() {
-        return RoleHierarchyImpl.withDefaultRolePrefix()
-                .role(ROLE_ADVISOR).implies(ROLE_STANDARD)
-                .role(ROLE_STANDARD).implies(ROLE_INVOICE_ONLY)
-                .role(ROLE_INVOICE_ONLY).implies(ROLE_READ_ONLY)
-                .role(ROLE_READ_ONLY).implies(ROLE_IDLE)
+        return RoleHierarchyImpl.withRolePrefix("")
+                .role(OrganizationRole.ADMINISTRATOR.toAuthority()).implies(
+                        OrganizationRole.STANDARD.toAuthority(),
+                        OrganizationPrivilege.ORG_SETTINGS_WRITE,
+                        OrganizationPrivilege.ORG_MEMBERS_MANAGE,
+                        OrganizationPrivilege.ORG_INVITATIONS_MANAGE,
+                        OrganizationPrivilege.ORG_NETWORK_KEY_MANAGE)
+                .role(OrganizationRole.STANDARD.toAuthority()).implies(
+                        OrganizationRole.SALES_AND_PURCHASES.toAuthority(),
+                        OrganizationPrivilege.ACCOUNT_WRITE,
+                        OrganizationPrivilege.CONTACT_WRITE,
+                        OrganizationPrivilege.JOURNAL_WRITE)
+                .role(OrganizationRole.SALES_AND_PURCHASES.toAuthority()).implies(
+                        OrganizationRole.SALES.toAuthority(),
+                        OrganizationRole.PURCHASES.toAuthority(),
+                        OrganizationRole.DRAFT_SALES_AND_PURCHASES.toAuthority())
+                .role(OrganizationRole.SALES.toAuthority()).implies(
+                        OrganizationRole.VIEWER.toAuthority(),
+                        OrganizationPrivilege.SALES_DRAFT,
+                        OrganizationPrivilege.SALES_APPROVE,
+                        OrganizationPrivilege.SALES_VOID,
+                        OrganizationPrivilege.SALES_DELETE,
+                        OrganizationPrivilege.CONTACT_CUSTOMER_WRITE)
+                .role(OrganizationRole.PURCHASES.toAuthority()).implies(
+                        OrganizationRole.VIEWER.toAuthority(),
+                        OrganizationPrivilege.PURCHASES_DRAFT,
+                        OrganizationPrivilege.PURCHASES_APPROVE,
+                        OrganizationPrivilege.PURCHASES_VOID,
+                        OrganizationPrivilege.PURCHASES_DELETE,
+                        OrganizationPrivilege.CONTACT_SUPPLIER_WRITE)
+                .role(OrganizationRole.DRAFT_SALES_AND_PURCHASES.toAuthority()).implies(
+                        OrganizationRole.VIEWER.toAuthority(),
+                        OrganizationPrivilege.SALES_DRAFT,
+                        OrganizationPrivilege.PURCHASES_DRAFT)
+                .role(OrganizationRole.VIEWER.toAuthority()).implies(
+                        OrganizationPrivilege.ROLE_IDLE,
+                        OrganizationPrivilege.ORG_READ,
+                        OrganizationPrivilege.ACCOUNT_READ,
+                        OrganizationPrivilege.CONTACT_READ,
+                        OrganizationPrivilege.SALES_READ,
+                        OrganizationPrivilege.PURCHASES_READ,
+                        OrganizationPrivilege.JOURNAL_READ,
+                        OrganizationPrivilege.TAX_READ)
+                .role(OrganizationPrivilege.ROLE_USER).implies(
+                        OrganizationPrivilege.ROLE_IDLE)
                 .build();
+    }
+
+    @Bean
+    public static MethodSecurityExpressionHandler methodSecurityExpressionHandler(RoleHierarchy roleHierarchy) {
+        DefaultAuthorizationManagerFactory<MethodInvocation> authorizationManagerFactory = new DefaultAuthorizationManagerFactory<>();
+        authorizationManagerFactory.setRoleHierarchy(roleHierarchy);
+
+        DefaultMethodSecurityExpressionHandler expressionHandler = new DefaultMethodSecurityExpressionHandler();
+        expressionHandler.setAuthorizationManagerFactory(authorizationManagerFactory);
+        return expressionHandler;
     }
 
     @Bean
@@ -147,11 +208,6 @@ public class SecurityConfig {
                          */
                         .requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()
                         .requestMatchers(
-                                "/api/metadata/**",
-                                "/api/account/user/**")
-                        .hasAnyRole(ROLE_IDLE, ROLE_READ_ONLY, ROLE_INVOICE_ONLY, ROLE_STANDARD, ROLE_ADVISOR,
-                                ROLE_MEMBER)
-                        .requestMatchers(
                                 "/",
                                 "/error",
                                 "/api/main/utilities/**",
@@ -164,12 +220,34 @@ public class SecurityConfig {
                                 "/api-docs/**",
                                 "/v3/api-docs/**")
                         .permitAll()
+                        .requestMatchers(
+                                "/api/metadata/**",
+                                "/api/account/user/**",
+                                "/api/organization/affiliations/**",
+                                "/api/business/organization/user/**")
+                        .hasRole("IDLE")
+                        .requestMatchers(HttpMethod.POST,
+                                "/api/business/organization/new",
+                                "/api/business/organization/select/**",
+                                "/api/business/organization/invitation/accept")
+                        .hasRole("IDLE")
+                        .requestMatchers(HttpMethod.GET,
+                                "/api/business/organization/nameCheck")
+                        .hasRole("IDLE")
+                        .requestMatchers("/api/business/**")
+                        .hasRole(OrganizationRole.VIEWER.name())
                         .anyRequest().authenticated())
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
-                .exceptionHandling(
-                        customizer -> customizer.authenticationEntryPoint(unAuthorizedHandler))
+                .exceptionHandling(customizer -> customizer
+                        .authenticationEntryPoint(unAuthorizedHandler)
+                        .accessDeniedHandler((request, response, ex) -> {
+                            response.setStatus(HttpStatus.FORBIDDEN.value());
+                            response.setContentType(MediaType.APPLICATION_JSON_VALUE);
+                            response.getWriter().write("{\"success\":false,\"message\":\"Access denied\"}");
+                        }))
                 .authenticationProvider(authenticationProvider())
-                .addFilterBefore(tokenFilter, UsernamePasswordAuthenticationFilter.class);
+                .addFilterBefore(tokenFilter, UsernamePasswordAuthenticationFilter.class)
+                .addFilterAfter(organizationSecurityFilter, TokenFilter.class);
         return http.build();
     }
 

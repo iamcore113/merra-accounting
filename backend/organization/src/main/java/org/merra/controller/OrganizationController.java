@@ -7,13 +7,16 @@ import org.merra.dto.NewOrganizationResponse;
 import org.merra.dto.OrganizationMemberResponse;
 import org.merra.dto.OrganizationNameCheckResponse;
 import org.merra.dto.OrganizationProfileImageResponse;
+import org.merra.dto.UpdateOrganizationMemberRoleRequest;
 import org.merra.services.OrganizationProfileImageService;
 import org.merra.services.OrganizationService;
 import org.merra.services.UserProfileImageService;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.CacheControl;
 import org.springframework.http.MediaType;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.DeleteMapping;
+import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.multipart.MultipartFile;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -56,6 +59,7 @@ public class OrganizationController {
 		this.userProfileImageService = userProfileImageService;
 	}
 
+	@PreAuthorize("hasAuthority('ORG_READ')")
 	@GetMapping("dashboard")
 	public void getOrganizationDashboard() {
 	}
@@ -68,6 +72,7 @@ public class OrganizationController {
 	 *         {@link CurrentOrganizationResponse} for the authenticated user's
 	 *         current organization
 	 */
+	@PreAuthorize("hasAuthority('ORG_READ')")
 	@GetMapping("current")
 	public ResponseEntity<ApiResponse<CurrentOrganizationResponse>> getCurrentOrganization() {
 		CurrentOrganizationResponse currentOrganization = organizationService.getCurrentOrganization();
@@ -84,6 +89,7 @@ public class OrganizationController {
 	 * Retrieves all members of the current organization, including active members
 	 * and pending invitees along with their roles.
 	 */
+	@PreAuthorize("hasAuthority('ORG_READ')")
 	@Operation(summary = "get current organization members including pending invitees")
 	@GetMapping("members")
 	public ResponseEntity<ApiResponse<List<OrganizationMemberResponse>>> getOrganizationMembers() {
@@ -97,8 +103,42 @@ public class OrganizationController {
 	}
 
 	/**
+	 * Updates an existing organization member's role. Restricted to administrators.
+	 */
+	@PreAuthorize("hasAuthority('ORG_MEMBERS_MANAGE')")
+	@Operation(summary = "update organization member role")
+	@PatchMapping("members/{memberId}/role")
+	public ResponseEntity<ApiResponse<OrganizationMemberResponse>> updateOrganizationMemberRole(
+			@PathVariable("memberId") UUID memberId,
+			@Valid @RequestBody UpdateOrganizationMemberRoleRequest request) {
+		OrganizationMemberResponse updated = organizationService.updateMemberRole(memberId, request.role());
+		return ResponseEntity.ok(new ApiResponse<>(
+				"Organization member role updated successfully.",
+				true,
+				HttpStatus.OK,
+				updated));
+	}
+
+	/**
+	 * Removes a member from the current organization. Restricted to administrators.
+	 */
+	@PreAuthorize("hasAuthority('ORG_MEMBERS_MANAGE')")
+	@Operation(summary = "remove organization member")
+	@DeleteMapping("members/{memberId}")
+	public ResponseEntity<ApiResponse<Void>> removeOrganizationMember(
+			@PathVariable("memberId") UUID memberId) {
+		organizationService.removeMember(memberId);
+		return ResponseEntity.ok(new ApiResponse<>(
+				"Organization member removed successfully.",
+				true,
+				HttpStatus.OK,
+				null));
+	}
+
+	/**
 	 * Returns the profile image bytes for a specific member of the current organization.
 	 */
+	@PreAuthorize("hasAuthority('ORG_READ')")
 	@Operation(summary = "get an organization member's user profile image")
 	@GetMapping("members/{userId}/profile-image")
 	public ResponseEntity<byte[]> getOrganizationMemberProfileImage(@PathVariable("userId") UUID userId) {
@@ -138,6 +178,7 @@ public class OrganizationController {
 	 * @return a {@link ResponseEntity} containing an {@link ApiResponse} with the
 	 *         updated {@link CurrentOrganizationResponse}
 	 */
+	@PreAuthorize("hasAuthority('ORG_SETTINGS_WRITE')")
 	@PutMapping("update")
 	public ResponseEntity<ApiResponse<CurrentOrganizationResponse>> updateCurrentOrganization(
 			@Valid @RequestBody CurrentOrganizationResponse req) {
@@ -175,6 +216,7 @@ public class OrganizationController {
 	/**
 	 * Uploads (or replaces) the current organization's profile image.
 	 */
+	@PreAuthorize("hasAuthority('ORG_SETTINGS_WRITE')")
 	@Operation(summary = "upload organization profile image")
 	@PostMapping(value = "profile-image", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
 	public ResponseEntity<ApiResponse<OrganizationProfileImageResponse>> uploadProfileImage(
@@ -189,6 +231,7 @@ public class OrganizationController {
 	/**
 	 * Returns the current organization's profile image bytes.
 	 */
+	@PreAuthorize("hasAuthority('ORG_READ')")
 	@Operation(summary = "get organization profile image")
 	@GetMapping("profile-image")
 	public ResponseEntity<byte[]> getProfileImage() {
@@ -201,6 +244,7 @@ public class OrganizationController {
 	/**
 	 * Removes the current organization's profile image.
 	 */
+	@PreAuthorize("hasAuthority('ORG_SETTINGS_WRITE')")
 	@Operation(summary = "delete organization profile image")
 	@DeleteMapping("profile-image")
 	public ResponseEntity<ApiResponse<Void>> deleteProfileImage() {

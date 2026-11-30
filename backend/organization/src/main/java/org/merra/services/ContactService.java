@@ -19,6 +19,8 @@ import org.merra.repositories.ContactRepository;
 import org.merra.repositories.OrganizationRepository;
 import org.merra.repositories.UserWorkspaceStateRepository;
 import org.merra.repositories.projections.ContactsByOrganizationSelection;
+import org.merra.security.OrganizationAccessGuard;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.validation.annotation.Validated;
 
@@ -33,6 +35,7 @@ public class ContactService {
 	private final ContactRepository contactRepository;
 	private final ContactMapper contactMapper;
 	private final NetworkKeyService networkKeyService;
+	private final OrganizationAccessGuard organizationAccessGuard;
 
 	public ContactService(
 			OrganizationRepository organizationRepository,
@@ -40,11 +43,24 @@ public class ContactService {
 			ContactRepository contactRepository,
 			ContactMapper contactMapper,
 			NetworkKeyService networkKeyService) {
+		this(organizationRepository, userWorkspaceStateRepository, contactRepository,
+				contactMapper, networkKeyService, null);
+	}
+
+	@Autowired
+	public ContactService(
+			OrganizationRepository organizationRepository,
+			UserWorkspaceStateRepository userWorkspaceStateRepository,
+			ContactRepository contactRepository,
+			ContactMapper contactMapper,
+			NetworkKeyService networkKeyService,
+			@Autowired(required = false) OrganizationAccessGuard organizationAccessGuard) {
 		this.organizationRepository = organizationRepository;
 		this.userWorkspaceStateRepository = userWorkspaceStateRepository;
 		this.contactRepository = contactRepository;
 		this.contactMapper = contactMapper;
 		this.networkKeyService = networkKeyService;
+		this.organizationAccessGuard = organizationAccessGuard;
 	}
 
 	/**
@@ -74,6 +90,12 @@ public class ContactService {
 
 		boolean isSup = Boolean.TRUE.equals(request.isSupplier());
 		boolean isCust = Boolean.TRUE.equals(request.isCustomer());
+		if (organizationAccessGuard != null) {
+			organizationAccessGuard.checkContactWrite(
+					Boolean.TRUE.equals(contact.getIsCustomer()),
+					Boolean.TRUE.equals(contact.getIsSupplier()));
+			organizationAccessGuard.checkContactWrite(isCust, isSup);
+		}
 		contact.setIsSupplier(isSup);
 		contact.setIsCustomer(isCust);
 
@@ -203,6 +225,12 @@ public class ContactService {
 
 		boolean isSup = Boolean.TRUE.equals(request.isSupplier());
 		boolean isCust = Boolean.TRUE.equals(request.isCustomer());
+		if (organizationAccessGuard != null) {
+			organizationAccessGuard.checkContactWrite(
+					Boolean.TRUE.equals(contact.getIsCustomer()),
+					Boolean.TRUE.equals(contact.getIsSupplier()));
+			organizationAccessGuard.checkContactWrite(isCust, isSup);
+		}
 		contact.setIsSupplier(isSup);
 		contact.setIsCustomer(isCust);
 
@@ -256,6 +284,12 @@ public class ContactService {
 
 		Contact contact = contactRepository.findByIdAndOrganizationId(contactId, organizationId)
 				.orElseThrow(() -> new EntityNotFoundException("Contact not found with ID: " + contactId));
+
+		if (organizationAccessGuard != null) {
+			organizationAccessGuard.checkContactWrite(
+					Boolean.TRUE.equals(contact.getIsCustomer()),
+					Boolean.TRUE.equals(contact.getIsSupplier()));
+		}
 
 		contactRepository.delete(contact);
 	}

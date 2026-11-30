@@ -54,10 +54,46 @@ export interface AcceptInvitationResponse {
   refreshToken?: string;
 }
 
-export const ORGANIZATION_INVITATION_ROLES = [
-  { label: 'Advisor (Administrator)', value: 'ADVISOR' },
-  { label: 'Standard', value: 'STANDARD' },
-  { label: 'Invoice Only', value: 'INVOICE_ONLY' },
-  { label: 'Read Only', value: 'READ_ONLY' },
-  { label: 'Member', value: 'MEMBER' },
+export interface OrganizationRoleOption {
+  label: string;
+  value: string;
+  description: string;
+}
+
+export const ORGANIZATION_INVITATION_ROLES: OrganizationRoleOption[] = [
+  {
+    label: 'Administrator',
+    value: 'ADMINISTRATOR',
+    description: 'Full access to the organization.',
+  },
+  {
+    label: 'Standard',
+    value: 'STANDARD',
+    description: 'Access to most everyday accounting operations, with some restrictions.',
+  },
+  {
+    label: 'Sales',
+    value: 'SALES',
+    description: 'Handles customer invoices, quotes and related sales transactions.',
+  },
+  {
+    label: 'Purchases',
+    value: 'PURCHASES',
+    description: 'Handles supplier bills and purchase transactions.',
+  },
+  {
+    label: 'Sales and Purchases',
+    value: 'SALES_AND_PURCHASES',
+    description: 'Handles both sales and purchasing operations.',
+  },
+  {
+    label: 'Draft Sales and Purchases',
+    value: 'DRAFT_SALES_AND_PURCHASES',
+    description: 'Can create draft transactions but cannot approve them.',
+  },
+  {
+    label: 'Viewer',
+    value: 'VIEWER',
+    description: 'Can view information but cannot create or edit transactions.',
+  },
 ];

@@ -32,8 +32,10 @@ import org.merra.repositories.LineAmountTypeRepository;
 import org.merra.repositories.TaxRateRepository;
 import org.merra.repositories.UserWorkspaceStateRepository;
 import org.merra.repositories.projections.AccountLookup;
+import org.merra.security.OrganizationAccessGuard;
 import org.merra.utilities.InvoiceConstants;
 import org.merra.utilities.RedisKeys;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.redis.core.RedisTemplate;
 import org.springframework.stereotype.Service;
 
@@ -62,6 +64,7 @@ public class InvoiceService {
 	private final UserWorkspaceStateRepository userWorkspaceStateRepository;
 	private final RedisTemplate<String, Object> redisTemplate;
 	private final NetworkKeyService networkKeyService;
+	private final OrganizationAccessGuard organizationAccessGuard;
 
 	public InvoiceService(
 			InvoiceRepository invoiceRepository,
@@ -75,6 +78,25 @@ public class InvoiceService {
 			LineAmountTypeRepository lineAmountTypeRepository,
 			RedisTemplate<String, Object> redisTemplate,
 			NetworkKeyService networkKeyService) {
+		this(invoiceRepository, contactRepository, userWorkspaceStateRepository, journalService, accountRepository,
+				taxRateRepository, invoiceTypeRepository, invoiceStatusCodeRepository, lineAmountTypeRepository,
+				redisTemplate, networkKeyService, null);
+	}
+
+	@Autowired
+	public InvoiceService(
+			InvoiceRepository invoiceRepository,
+			ContactRepository contactRepository,
+			UserWorkspaceStateRepository userWorkspaceStateRepository,
+			JournalService journalService,
+			AccountRepository accountRepository,
+			TaxRateRepository taxRateRepository,
+			InvoiceTypeRepository invoiceTypeRepository,
+			InvoiceStatusCodeRepository invoiceStatusCodeRepository,
+			LineAmountTypeRepository lineAmountTypeRepository,
+			RedisTemplate<String, Object> redisTemplate,
+			NetworkKeyService networkKeyService,
+			@Autowired(required = false) OrganizationAccessGuard organizationAccessGuard) {
 		this.redisTemplate = redisTemplate;
 		this.userWorkspaceStateRepository = userWorkspaceStateRepository;
 		this.invoiceRepository = invoiceRepository;
@@ -86,6 +108,7 @@ public class InvoiceService {
 		this.invoiceStatusCodeRepository = invoiceStatusCodeRepository;
 		this.lineAmountTypeRepository = lineAmountTypeRepository;
 		this.networkKeyService = networkKeyService;
+		this.organizationAccessGuard = organizationAccessGuard;
 	}
 
 	/**
@@ -135,8 +158,11 @@ public class InvoiceService {
 		// Validate contact type constraint with invoice type
 		boolean isCustomerInvoice = invoiceType.getType().equalsIgnoreCase(InvoiceConstants.INVOICE_TYPE_CUSTOMER_INVOICE)
 				|| invoiceType.getType().toUpperCase().contains("RECEIVABLE");
-		boolean isSupplierInvoice = invoiceType.getType().equalsIgnoreCase(InvoiceConstants.INVOICE_TYPE_SUPPLIER_INVOICE)
-				|| invoiceType.getType().toUpperCase().contains("PAYABLE");
+		boolean isSupplierInvoice = isSupplierInvoiceType(invoiceType);
+
+		if (organizationAccessGuard != null) {
+			organizationAccessGuard.checkInvoiceWrite(isSupplierInvoice, request.status());
+		}
 
 		boolean contactIsCustomer = Boolean.TRUE.equals(getContact.getIsCustomer());
 		boolean contactIsSupplier = Boolean.TRUE.equals(getContact.getIsSupplier());
@@ -445,6 +471,9 @@ public class InvoiceService {
 
 		Invoice findInvoiceById = invoiceRepository.findByInvoiceIdAndOrganizationId(invoiceId, currentOrganization.getId())
 				.orElseThrow(() -> new EntityNotFoundException(OrganizationExceptions.NOT_FOUND_INVOICE));
+		if (organizationAccessGuard != null) {
+			organizationAccessGuard.checkInvoiceWrite(isSupplierInvoiceType(findInvoiceById.getType()), status);
+		}
 		final String formerStatus = findInvoiceById.getStatus();
 
 		findInvoiceById.setStatus(status);
@@ -488,6 +517,12 @@ public class InvoiceService {
 		// Set the invoice type
 		final InvoiceType invoiceType = invoiceTypeRepository.findById(request.invoiceType())
 				.orElseThrow(() -> new EntityNotFoundException(OrganizationExceptions.NOT_FOUND_INVOICE_TYPE));
+		final boolean formerIsSupplier = isSupplierInvoiceType(invoice.getType());
+		final boolean targetIsSupplier = isSupplierInvoiceType(invoiceType);
+		if (organizationAccessGuard != null) {
+			organizationAccessGuard.checkInvoiceWrite(formerIsSupplier, invoice.getStatus());
+			organizationAccessGuard.checkInvoiceWrite(targetIsSupplier, request.status());
+		}
 		invoice.setType(invoiceType);
 
 		// Set invoice contact
@@ -501,8 +536,11 @@ public class InvoiceService {
 		// Validate contact type constraint with invoice type
 		boolean isCustomerInvoice = invoiceType.getType().equalsIgnoreCase(InvoiceConstants.INVOICE_TYPE_CUSTOMER_INVOICE)
 				|| invoiceType.getType().toUpperCase().contains("RECEIVABLE");
-		boolean isSupplierInvoice = invoiceType.getType().equalsIgnoreCase(InvoiceConstants.INVOICE_TYPE_SUPPLIER_INVOICE)
-				|| invoiceType.getType().toUpperCase().contains("PAYABLE");
+		boolean isSupplierInvoice = isSupplierInvoiceType(invoiceType);
+
+		if (organizationAccessGuard != null) {
+			organizationAccessGuard.checkInvoiceWrite(isSupplierInvoice, request.status());
+		}
 
 		boolean contactIsCustomer = Boolean.TRUE.equals(getContact.getIsCustomer());
 		boolean contactIsSupplier = Boolean.TRUE.equals(getContact.getIsSupplier());
@@ -558,11 +596,25 @@ public class InvoiceService {
 		Invoice invoice = invoiceRepository.findByInvoiceIdAndOrganizationId(invoiceId, currentOrganization.getId())
 				.orElseThrow(() -> new EntityNotFoundException(OrganizationExceptions.NOT_FOUND_INVOICE));
 
+		if (organizationAccessGuard != null) {
+			organizationAccessGuard.checkInvoiceDelete(isSupplierInvoiceType(invoice.getType()));
+		}
+
 		if (InvoiceConstants.INVOICE_STATUS_PAID.equalsIgnoreCase(invoice.getStatus())) {
 			throw new IllegalStateException("Paid invoices cannot be deleted. You can mark it as voided instead.");
 		}
 
 		invoiceRepository.delete(invoice);
+	}
+
+	private static boolean isSupplierInvoiceType(InvoiceType invoiceType) {
+		if (invoiceType == null || invoiceType.getType() == null) {
+			return false;
+		}
+		String upper = invoiceType.getType().toUpperCase();
+		return invoiceType.getType().equalsIgnoreCase(InvoiceConstants.INVOICE_TYPE_SUPPLIER_INVOICE)
+				|| upper.contains("PAYABLE")
+				|| upper.contains("BILL");
 	}
 
 	/**

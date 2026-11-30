@@ -138,7 +138,7 @@ class AuthServicePinVerificationTest {
     account.setFirstName("Jane");
     account.setLastName("Doe");
     account.setPartOfOrganization(true);
-    account.setRoles("MEMBER");
+    account.setRoles("USER");
     account.setVerificationToken(verificationToken);
     account.setIsEnabled(false);
 
@@ -154,7 +154,7 @@ class AuthServicePinVerificationTest {
     assertTrue(response.hasActiveWorkspace());
     assertNotNull(response.accessToken());
     assertNotNull(response.refreshToken());
-    assertEquals("ROLE_MEMBER", account.getRoles());
+    assertEquals("ROLE_USER", account.getRoles());
   }
 
   @Test

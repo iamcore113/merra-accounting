@@ -425,14 +425,17 @@ export class OrganizationProfile implements OnInit, OnDestroy {
 
   getRoleDisplayLabel(role?: string, isCreator?: boolean): string {
     const normalized = (role || '').trim().toUpperCase().replace(/^ROLE_/, '');
-    if (normalized === 'CREATOR' || isCreator) {
-      return 'Creator (Owner)';
+    if (isCreator) {
+      return 'Administrator (Owner)';
     }
     const found = ORGANIZATION_INVITATION_ROLES.find((r) => r.value === normalized);
     if (found) {
       return found.label;
     }
-    if (!normalized) return 'Member';
+    if (normalized === 'CREATOR' || normalized === 'ADVISOR') return 'Administrator';
+    if (normalized === 'INVOICE_ONLY') return 'Sales';
+    if (normalized === 'READ_ONLY' || normalized === 'MEMBER') return 'Viewer';
+    if (!normalized) return 'Viewer';
     return normalized
       .replace(/_/g, ' ')
       .toLowerCase()
@@ -441,12 +444,15 @@ export class OrganizationProfile implements OnInit, OnDestroy {
 
   getRoleBadgeClass(role?: string, isCreator?: boolean): string {
     const normalized = (role || '').trim().toUpperCase().replace(/^ROLE_/, '');
-    if (normalized === 'CREATOR' || isCreator) return 'role-creator';
-    if (normalized === 'ADVISOR') return 'role-advisor';
+    if (isCreator || normalized === 'CREATOR') return 'role-creator';
+    if (normalized === 'ADMINISTRATOR' || normalized === 'ADVISOR') return 'role-administrator';
     if (normalized === 'STANDARD') return 'role-standard';
-    if (normalized === 'INVOICE_ONLY') return 'role-invoice';
-    if (normalized === 'READ_ONLY') return 'role-readonly';
-    return 'role-member';
+    if (normalized === 'SALES' || normalized === 'INVOICE_ONLY') return 'role-sales';
+    if (normalized === 'PURCHASES') return 'role-purchases';
+    if (normalized === 'SALES_AND_PURCHASES') return 'role-sales-purchases';
+    if (normalized === 'DRAFT_SALES_AND_PURCHASES') return 'role-draft';
+    if (normalized === 'VIEWER' || normalized === 'READ_ONLY' || normalized === 'MEMBER') return 'role-viewer';
+    return 'role-viewer';
   }
 
   private loadStoredLogo(): void {

@@ -1,12 +1,14 @@
 package org.merra.repositories;
 
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 
 import org.merra.entities.OrganizationMembers;
 import org.merra.repositories.projections.UserOrganizationAffiliations;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 
 public interface OrganizationMembersRepository extends JpaRepository<OrganizationMembers, UUID> {
 
@@ -72,5 +74,26 @@ public interface OrganizationMembersRepository extends JpaRepository<Organizatio
 			"WHERE om.organization.id = :orgId " +
 			"ORDER BY om.isCreator DESC, om.status ASC, om.dateJoined ASC, om.invitationDate DESC")
 	List<OrganizationMembers> findMembersByOrganizationId(
-			@org.springframework.data.repository.query.Param("orgId") UUID orgId);
+			@Param("orgId") UUID orgId);
+
+	@Query("SELECT om FROM OrganizationMembers om " +
+			"WHERE om.organization.id = :orgId AND om.user.userId = :userId AND om.status = 'ACTIVE'")
+	Optional<OrganizationMembers> findActiveMembership(
+			@Param("orgId") UUID orgId,
+			@Param("userId") UUID userId);
+
+	@Query("SELECT om FROM OrganizationMembers om " +
+			"WHERE om.id = :memberId AND om.organization.id = :orgId")
+	Optional<OrganizationMembers> findByIdAndOrganizationId(
+			@Param("memberId") UUID memberId,
+			@Param("orgId") UUID orgId);
+
+	@Query("SELECT COUNT(om) FROM OrganizationMembers om " +
+			"WHERE om.user.userId = :userId AND om.status = 'ACTIVE'")
+	long countActiveMembershipsByUserId(@Param("userId") UUID userId);
+
+	@Query("SELECT COUNT(om) FROM OrganizationMembers om " +
+			"WHERE om.organization.id = :orgId AND om.status = 'ACTIVE' " +
+			"AND UPPER(om.role) IN ('ADMINISTRATOR', 'CREATOR', 'ADVISOR')")
+	long countActiveAdministrators(@Param("orgId") UUID orgId);
 }
