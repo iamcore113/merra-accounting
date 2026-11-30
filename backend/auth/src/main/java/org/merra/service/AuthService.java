@@ -277,8 +277,8 @@ public class AuthService {
     userRepository.save(findAccount);
 
     try {
-      if (redisTemplate != null) {
-        redisTemplate.delete(RedisKeys.PRINCIPAL);
+      if (redisTemplate != null && findAccount.getUserId() != null) {
+        redisTemplate.delete(RedisKeys.getPrincipalKey(findAccount.getUserId()));
       }
     } catch (Exception e) {
       logger.warn("Failed to evict principal cache after account activation: {}", e.getMessage());
@@ -840,10 +840,15 @@ public class AuthService {
     if (refreshToken != null && !refreshToken.isBlank()) {
       tokenBlacklistService.blacklistToken(refreshToken);
     }
+    UUID userId = SecurityUtils.getPrincipal(UserAccount.class)
+        .map(UserAccount::getUserId)
+        .orElse(null);
     SecurityContextHolder.clearContext();
     try {
-      redisTemplate.delete(RedisKeys.PRINCIPAL);
-      redisTemplate.delete(RedisKeys.PRINCIPAL_ACCOUNT_SETTINGS);
+      if (redisTemplate != null && userId != null) {
+        redisTemplate.delete(RedisKeys.getPrincipalKey(userId));
+        redisTemplate.delete(RedisKeys.getPrincipalSettingsKey(userId));
+      }
     } catch (Exception e) {
       logger.warn("Could not delete principal keys from Redis during logout: {}", e.getMessage());
     }

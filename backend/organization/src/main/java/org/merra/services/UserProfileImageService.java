@@ -108,7 +108,7 @@ public class UserProfileImageService {
 		final String previousKey = user.getProfileUrl();
 		user.setProfileUrl(key);
 		userAccountRepository.save(user);
-		evictPrincipalCache();
+		evictPrincipalCache(user.getUserId());
 
 		deleteQuietly(previousKey);
 		return new UserProfileImageResponse(key);
@@ -161,7 +161,7 @@ public class UserProfileImageService {
 		final String key = user.getProfileUrl();
 		user.setProfileUrl(null);
 		userAccountRepository.save(user);
-		evictPrincipalCache();
+		evictPrincipalCache(user.getUserId());
 		deleteQuietly(key);
 	}
 
@@ -169,12 +169,12 @@ public class UserProfileImageService {
 		return userAccountService.getCurrentAuthenticatedUser();
 	}
 
-	private void evictPrincipalCache() {
-		if (redisTemplate == null) {
+	private void evictPrincipalCache(UUID userId) {
+		if (redisTemplate == null || userId == null) {
 			return;
 		}
 		try {
-			redisTemplate.delete(RedisKeys.PRINCIPAL);
+			redisTemplate.delete(RedisKeys.getPrincipalKey(userId));
 		} catch (RuntimeException e) {
 			logger.warn("Failed to evict principal cache after profile image update: {}", e.getMessage());
 		}

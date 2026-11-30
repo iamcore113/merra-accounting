@@ -464,7 +464,7 @@ public class OrganizationService {
 
 		// Evict cached principal details and org member role cache
 		try {
-			redisTemplate.delete(RedisKeys.PRINCIPAL);
+			redisTemplate.delete(RedisKeys.getPrincipalKey(user.getUserId()));
 			redisTemplate.delete(RedisKeys.getOrgMemberRoleKey(user.getUserId(), newOrganization.getId()));
 		} catch (Exception e) {
 			logger.warn("Failed to evict principal cache after creating organization: {}", e.getMessage());
@@ -913,7 +913,7 @@ public class OrganizationService {
 		}
 		try {
 			redisTemplate.delete(RedisKeys.getOrgMemberRoleKey(userId, organizationId));
-			redisTemplate.delete(RedisKeys.PRINCIPAL);
+			redisTemplate.delete(RedisKeys.getPrincipalKey(userId));
 		} catch (Exception e) {
 			logger.warn("Failed to evict caches for user {} in org {}: {}", userId, organizationId, e.getMessage());
 		}

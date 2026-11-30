@@ -483,7 +483,7 @@ public class OrganizationInvitationService {
 
         try {
             if (redisTemplate != null) {
-                redisTemplate.delete(RedisKeys.PRINCIPAL);
+                redisTemplate.delete(RedisKeys.getPrincipalKey(user.getUserId()));
                 redisTemplate.delete(RedisKeys.getOrgMemberRoleKey(user.getUserId(), organization.getId()));
             }
         } catch (Exception e) {
@@ -616,7 +616,7 @@ public class OrganizationInvitationService {
 
         try {
             if (redisTemplate != null) {
-                redisTemplate.delete(RedisKeys.PRINCIPAL);
+                redisTemplate.delete(RedisKeys.getPrincipalKey(savedUser.getUserId()));
                 redisTemplate.delete(RedisKeys.getOrgMemberRoleKey(savedUser.getUserId(), organization.getId()));
             }
         } catch (Exception e) {
