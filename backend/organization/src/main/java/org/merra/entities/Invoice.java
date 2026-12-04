@@ -36,7 +36,7 @@ public class Invoice extends TenantAuditableEntity {
 	@Column(name = "invoice_id", nullable = false, unique = true)
 	private UUID invoiceId;
 
-	@Column(name = "invoice_number", nullable = false, unique = true)
+	@Column(name = "invoice_number", nullable = false)
 	@NotBlank(message = "Invoice number cannot be blank")
 	private String invoiceNumber;
 
@@ -55,7 +55,7 @@ public class Invoice extends TenantAuditableEntity {
 	@NotNull(message = "contact attribute cannot be null.")
 	private Contact contact;
 
-	@OneToMany(cascade = CascadeType.ALL, mappedBy = "invoice")
+	@OneToMany(cascade = CascadeType.ALL, mappedBy = "invoice", orphanRemoval = true)
 	@NotNull(message = "Line items cannot be empty.")
 	private Set<LineItem> lineItems;
 
@@ -78,7 +78,6 @@ public class Invoice extends TenantAuditableEntity {
 	private String status = "DRAFT";
 
 	@Column(name = "reference")
-	@NotBlank(message = "Reference cannot be blank")
 	private String reference;
 
 	@Column(name = "sub_total", nullable = false)

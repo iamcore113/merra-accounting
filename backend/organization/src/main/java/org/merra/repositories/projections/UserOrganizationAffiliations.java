@@ -11,5 +11,9 @@ public interface UserOrganizationAffiliations {
         UUID getId();
 
         String getDisplayName();
+
+        String getLegalName();
+
+        String getLogo();
     }
 }

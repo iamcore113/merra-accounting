@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog
+    xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+    xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+    logicalFilePath="db/changesets/organization/org-20261128-53.xml"
+    xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+        http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+
+    <changeSet id="20261128-migrate-organization-member-roles" author="merra">
+        <preConditions onFail="MARK_RAN">
+            <dbms type="postgresql"/>
+            <tableExists tableName="organization_members"/>
+        </preConditions>
+
+        <sql>
+            UPDATE organization_members
+            SET role = CASE
+                WHEN UPPER(REPLACE(TRIM(role), 'ROLE_', '')) IN ('ADMINISTRATOR', 'CREATOR', 'ADVISOR') THEN 'ADMINISTRATOR'
+                WHEN UPPER(REPLACE(TRIM(role), 'ROLE_', '')) = 'STANDARD' THEN 'STANDARD'
+                WHEN UPPER(REPLACE(TRIM(role), 'ROLE_', '')) IN ('SALES', 'INVOICE_ONLY') THEN 'SALES'
+                WHEN UPPER(REPLACE(TRIM(role), 'ROLE_', '')) = 'PURCHASES' THEN 'PURCHASES'
+                WHEN UPPER(REPLACE(TRIM(role), 'ROLE_', '')) = 'SALES_AND_PURCHASES' THEN 'SALES_AND_PURCHASES'
+                WHEN UPPER(REPLACE(TRIM(role), 'ROLE_', '')) = 'DRAFT_SALES_AND_PURCHASES' THEN 'DRAFT_SALES_AND_PURCHASES'
+                WHEN UPPER(REPLACE(TRIM(role), 'ROLE_', '')) IN ('VIEWER', 'READ_ONLY', 'MEMBER') THEN 'VIEWER'
+                ELSE role
+            END
+            WHERE role IS NOT NULL;
+        </sql>
+    </changeSet>
+
+</databaseChangeLog>

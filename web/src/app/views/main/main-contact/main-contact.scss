@@ -3,7 +3,7 @@
 }
 
 .contact-page {
-  max-width: 960px;
+  max-width: 1040px;
   margin: 1.5rem auto;
   padding: 0 1rem 3rem;
 }
@@ -107,12 +107,80 @@
       align-items: center;
       justify-content: center;
       font-size: 0.8125rem;
+      transition: all 0.15s ease;
+    }
+  }
+
+  .contact-name-link {
+    text-decoration: none;
+    cursor: pointer;
+
+    .contact-name-text {
+      color: #0f172a;
+      transition: color 0.15s ease;
+    }
+
+    &:hover .contact-name-text {
+      color: #689d4b;
+      text-decoration: underline;
+    }
+
+    &:hover .contact-avatar {
+      background-color: #e8f5e9;
+      color: #2e7d32;
+    }
+  }
+
+  .name-cell-group {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5rem;
+    flex-wrap: wrap;
+
+    .network-avatar {
+      background-color: #ecfdf5;
+      color: #059669;
+    }
+
+    .network-tenant-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.25rem;
+      padding: 0.1rem 0.45rem;
+      background: #f0fdf4;
+      border: 1px solid #bbf7d0;
+      color: #166534;
+      font-size: 0.7rem;
+      font-weight: 600;
+      border-radius: 9999px;
+
+      i {
+        font-size: 0.65rem;
+        color: #16a34a;
+      }
+    }
+  }
+
+  .table-account-link {
+    color: #475569;
+    text-decoration: none;
+    font-weight: 500;
+    transition: color 0.15s ease;
+
+    &:hover {
+      color: #689d4b;
+      text-decoration: underline;
     }
   }
 
   .account-cell {
     color: #64748b;
     font-family: monospace;
+    font-size: 0.8125rem;
+  }
+
+  .email-cell {
+    color: #475569;
     font-size: 0.8125rem;
   }
 
@@ -134,6 +202,19 @@
     &.is-active {
       background-color: #dcfce7;
       color: #166534;
+    }
+  }
+
+  .skeleton-row {
+    td {
+      padding: 0.85rem 1rem !important;
+      vertical-align: middle;
+    }
+
+    .flex-center {
+      display: flex;
+      justify-content: center;
+      align-items: center;
     }
   }
 

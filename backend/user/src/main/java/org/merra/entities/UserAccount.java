@@ -1,10 +1,12 @@
 package org.merra.entities;
 
+import java.time.OffsetDateTime;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 
 import org.merra.enums.UserAccountStatusEn;
+import org.merra.security.OrganizationPrivilege;
 import org.springframework.security.core.GrantedAuthority;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.core.userdetails.UserDetails;
@@ -59,7 +61,7 @@ public class UserAccount implements UserDetails {
 
 	@Column(name = "account_role", nullable = false)
 	@NotNull(message = "Roles cannot be null")
-	private String roles = UserAccountStatusEn.IDLE.toString();
+	private String roles = OrganizationPrivilege.ROLE_IDLE;
 
 	// Defaults to false until the user is assigned as an organization owner.
 	@Column(name = "is_owner", nullable = false)
@@ -98,6 +100,41 @@ public class UserAccount implements UserDetails {
 		this.verificationToken = verificationToken;
 	}
 
+	/** SHA-256 hash (hex) of the outstanding password reset token; the raw token is only ever emailed. */
+	@Column(name = "password_reset_token_hash", length = 64)
+	private String passwordResetTokenHash;
+
+	@Column(name = "password_reset_expires_at")
+	private OffsetDateTime passwordResetExpiresAt;
+
+	/** When the password was last changed through the "forgot password" flow (drives the 14-day restriction). */
+	@Column(name = "password_reset_at")
+	private OffsetDateTime passwordResetAt;
+
+	public String getPasswordResetTokenHash() {
+		return passwordResetTokenHash;
+	}
+
+	public void setPasswordResetTokenHash(String passwordResetTokenHash) {
+		this.passwordResetTokenHash = passwordResetTokenHash;
+	}
+
+	public OffsetDateTime getPasswordResetExpiresAt() {
+		return passwordResetExpiresAt;
+	}
+
+	public void setPasswordResetExpiresAt(OffsetDateTime passwordResetExpiresAt) {
+		this.passwordResetExpiresAt = passwordResetExpiresAt;
+	}
+
+	public OffsetDateTime getPasswordResetAt() {
+		return passwordResetAt;
+	}
+
+	public void setPasswordResetAt(OffsetDateTime passwordResetAt) {
+		this.passwordResetAt = passwordResetAt;
+	}
+
 	/**
 	 * Indicates whether this account is active for authentication.
 	 *
@@ -118,7 +155,7 @@ public class UserAccount implements UserDetails {
 
 	@Override
 	public Set<? extends GrantedAuthority> getAuthorities() {
-		return Set.of(new SimpleGrantedAuthority(roles));
+		return Set.of(new SimpleGrantedAuthority(normalizeRoleName(roles)));
 	}
 
 	public String getCountry() {
@@ -199,19 +236,20 @@ public class UserAccount implements UserDetails {
 	}
 
 	/**
-	 * Sets the role value and normalizes it to Spring Security role format.
-	 *
-	 * <p>
-	 * If the provided value does not contain {@code ROLE_}, it is automatically
-	 * converted to uppercase and prefixed with {@code ROLE_}.
-	 * </p>
+	 * Sets the account-level role value and normalizes it to Spring Security {@code ROLE_} format.
 	 *
 	 * @param roles Role string to assign.
 	 */
 	public void setRoles(String roles) {
-		if (!roles.contains("ROLE_")) {
-			this.roles = "ROLE_" + roles.toUpperCase();
+		this.roles = normalizeRoleName(roles);
+	}
+
+	private static String normalizeRoleName(String raw) {
+		if (raw == null || raw.isBlank()) {
+			return OrganizationPrivilege.ROLE_IDLE;
 		}
+		String normalized = raw.trim().toUpperCase();
+		return normalized.startsWith("ROLE_") ? normalized : "ROLE_" + normalized;
 	}
 
 	public String getGender() {

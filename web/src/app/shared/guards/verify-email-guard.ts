@@ -17,8 +17,9 @@ export const verifyEmailGuard: CanActivateFn = (route: ActivatedRouteSnapshot) =
     return router.createUrlTree(['/']);
   }
 
-  // 2. Validate email parameter from the route
-  const email = route.paramMap.get('email');
+  // 2. Validate email parameter from the route (param, queryParam, or navigation state)
+  const navStateEmail = router.getCurrentNavigation()?.extras?.state?.['email'];
+  const email = route.paramMap.get('email') || route.queryParamMap.get('email') || navStateEmail;
   if (!email || !email.trim()) {
     return router.createUrlTree(['/']);
   }
@@ -27,9 +28,15 @@ export const verifyEmailGuard: CanActivateFn = (route: ActivatedRouteSnapshot) =
   return authService.checkVerificationStatus(email.trim()).pipe(
     map((response: Config) => {
       if (response.success && 'data' in response) {
-        const status = response.data as EmailVerificationStatusResponse;
+        const status = response.data as EmailVerificationStatusResponse & {
+          verified?: boolean;
+          pendingVerification?: boolean;
+        };
+        const isVerified = status.isVerified ?? status.verified ?? false;
+        const isPendingVerification =
+          status.isPendingVerification ?? status.pendingVerification ?? false;
         // Allow access ONLY if the account exists, is NOT verified, and is pending verification
-        if (status.exists && !status.isVerified && status.isPendingVerification) {
+        if (status.exists && !isVerified && isPendingVerification) {
           return true;
         }
       }

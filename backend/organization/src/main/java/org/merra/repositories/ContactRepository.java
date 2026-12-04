@@ -1,6 +1,7 @@
 package org.merra.repositories;
 
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 
 import org.merra.entities.Contact;
@@ -22,14 +23,40 @@ public interface ContactRepository extends JpaRepository<Contact, UUID> {
 				c.id AS id,
 				c.name AS name,
 				c.accountNumber AS accountNumber,
+				c.emailAddress AS emailAddress,
 				c.isSupplier AS isSupplier,
-				c.isCustomer AS isCustomer
+				c.isCustomer AS isCustomer,
+				c.contactStatus AS contactStatus,
+				c.isTenant AS isTenant,
+				cp.id AS counterPartyId,
+				cp.displayName AS counterPartyName,
+				c.counterpartyKey AS counterpartyKey
 			FROM
 				Contact c
 			JOIN
 				c.organization o
+			LEFT JOIN
+				c.counterParty cp
 			WHERE
 				o.id = :organizationId
 			""")
 	List<ContactsByOrganizationSelection> findContactsByOrganizationId(UUID organizationId);
+
+	@Query("""
+			SELECT COUNT(c) > 0
+			FROM Contact c
+			JOIN c.organization o
+			WHERE o.id = :organizationId
+			  AND LOWER(c.accountNumber) = LOWER(:accountNumber)
+			""")
+	boolean existsByAccountNumberAndOrganizationId(String accountNumber, UUID organizationId);
+
+	@Query("""
+			SELECT c
+			FROM Contact c
+			JOIN c.organization o
+			WHERE c.id = :contactId
+			  AND o.id = :organizationId
+			""")
+	Optional<Contact> findByIdAndOrganizationId(UUID contactId, UUID organizationId);
 }

@@ -4,10 +4,15 @@ import org.merra.api.ApiResponse;
 import org.merra.dto.SigninResponse;
 import org.merra.dto.CreateAccountRequest;
 import org.merra.dto.EmailVerificationStatusResponse;
+import org.merra.dto.ForgotPasswordRequest;
+import org.merra.dto.PasswordResetTokenStatusResponse;
+import org.merra.dto.ResetPasswordRequest;
 import org.merra.dto.LoginRequest;
+import org.merra.dto.LogoutRequest;
 import org.merra.dto.ResendEmailVerification;
 import org.merra.dto.VerificationResponse;
 import org.merra.dto.VerifiedAccountResponse;
+import org.merra.dto.VerifyPinRequest;
 import org.merra.service.AuthService;
 import org.merra.utils.AuthConstantResponses;
 import org.springframework.http.HttpStatus;
@@ -19,6 +24,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 
 @RestController
@@ -33,6 +39,25 @@ public class AuthController {
     @GetMapping(value = "visitor")
     public void enterAsVisitor() {
 
+    }
+
+    /**
+     * Verifies a user's account using the 4-digit PIN code sent via email.
+     *
+     * @param req the VerifyPinRequest containing the user's email and 4-digit PIN
+     * @return ResponseEntity containing the verification result and verified
+     *         account details
+     */
+    @PostMapping(value = {"req/signup/verify", "verify-pin"})
+    public ResponseEntity<ApiResponse<VerifiedAccountResponse>> verifyPin(@Valid @RequestBody VerifyPinRequest req) {
+        final VerifiedAccountResponse res = authService.verifyAccountPin(req);
+        final ApiResponse<VerifiedAccountResponse> apiRes = new ApiResponse<>(
+                "Account successfully activated",
+                true,
+                HttpStatus.CREATED,
+                res);
+
+        return ResponseEntity.ok(apiRes);
     }
 
     /**
@@ -145,13 +170,78 @@ public class AuthController {
         return ResponseEntity.ok(response);
     }
 
-    @GetMapping("logout")
-    public ResponseEntity<ApiResponse<?>> logout() {
+    /**
+     * Emails a password reset link. Always responds with the same message so the
+     * endpoint can't be used to discover which emails are registered.
+     */
+    @PostMapping("forgot-password")
+    public ResponseEntity<ApiResponse<Void>> forgotPassword(@Valid @RequestBody ForgotPasswordRequest req) {
+        authService.requestPasswordReset(req.email());
         return ResponseEntity.ok(new ApiResponse<>(
-                "Logout successful",
+                "If an account exists for that email, a password reset link has been sent.",
                 true,
                 HttpStatus.OK,
                 null));
     }
 
+    /**
+     * Checks whether a password reset token is still valid so the reset page can
+     * fail fast on bad or expired links.
+     */
+    @GetMapping("reset-password/validate")
+    public ResponseEntity<ApiResponse<PasswordResetTokenStatusResponse>> validateResetToken(
+            @RequestParam("token") String token) {
+        return ResponseEntity.ok(new ApiResponse<>(
+                "Password reset token checked",
+                true,
+                HttpStatus.OK,
+                authService.getPasswordResetTokenStatus(token)));
+    }
+
+    /**
+     * Sets a new password using the emailed token. Limited to one reset per 14 days.
+     */
+    @PostMapping("reset-password")
+    public ResponseEntity<ApiResponse<Void>> resetPassword(@Valid @RequestBody ResetPasswordRequest req) {
+        authService.resetPassword(req);
+        return ResponseEntity.ok(new ApiResponse<>(
+                "Your password has been reset. You can now sign in.",
+                true,
+                HttpStatus.OK,
+                null));
+    }
+
+    /**
+     * Invalidate user session and blacklist access & refresh tokens.
+     *
+     * @param request       the HTTP servlet request containing the Authorization header
+     * @param logoutRequest optional request body containing the refresh token
+     * @return ResponseEntity confirming logout
+     */
+    @PostMapping("logout")
+    public ResponseEntity<ApiResponse<Void>> logout(
+            HttpServletRequest request,
+            @RequestBody(required = false) LogoutRequest logoutRequest) {
+        String accessToken = null;
+        String authHeader = request.getHeader("Authorization");
+        if (authHeader != null && authHeader.startsWith("Bearer ")) {
+            accessToken = authHeader.substring(7);
+        }
+        String refreshToken = logoutRequest != null ? logoutRequest.refreshToken() : null;
+        authService.logout(accessToken, refreshToken);
+
+        ApiResponse<Void> response = new ApiResponse<>(
+                "Logout successful",
+                true,
+                HttpStatus.OK,
+                null);
+        return ResponseEntity.ok(response);
+    }
+
+    @GetMapping("logout")
+    public ResponseEntity<ApiResponse<Void>> logoutGet(
+            HttpServletRequest request,
+            @RequestParam(value = "refreshToken", required = false) String refreshToken) {
+        return logout(request, new LogoutRequest(refreshToken));
+    }
 }

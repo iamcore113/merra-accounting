@@ -49,7 +49,10 @@ public interface OrganizationAffiliationMapper {
                 .map(affiliation -> new UserOrganizationAffiliation.Organizations(
                         affiliation.getOrganization().getId(),
                         affiliation.getOrganization().getDisplayName(),
-                        affiliation.getRole()))
+                        affiliation.getOrganization().getLegalName(),
+                        affiliation.getRole(),
+                        affiliation.getOrganization().getLogo() != null
+                                && !affiliation.getOrganization().getLogo().isBlank()))
                 .toList();
     }
 }

@@ -21,6 +21,7 @@ import org.merra.dto.CreateOrganizationRequest;
 import org.merra.dto.CurrentOrganizationResponse;
 import org.merra.dto.NewOrganizationResponse;
 import org.merra.dto.OrganizationDashboardResponse;
+import org.merra.dto.OrganizationMemberResponse;
 import org.merra.dto.OrganizationMetaDataResponse;
 import org.merra.dto.UserOrganizationAffiliation;
 import org.merra.entities.AddressType;
@@ -30,12 +31,15 @@ import org.merra.entities.OrganizationMembers;
 import org.merra.entities.OrganizationType;
 import org.merra.entities.UserAccount;
 import org.merra.entities.UserWorkspaceState;
+import org.merra.entities.embedded.ExternalLinksEmb;
 import org.merra.entities.embedded.FinancialYearEmb;
 import org.merra.entities.embedded.PaymentTermsEmb;
 import org.merra.enums.AddressEn;
+import org.merra.enums.OrganizationRole;
 import org.merra.enums.PaymentTermTypes;
 import org.merra.enums.PaymentTermsEn;
 import org.merra.enums.UserAccountStatusEn;
+import org.merra.security.OrganizationPrivilege;
 import org.merra.exception.ResourceAlreadyExistsException;
 import org.merra.exceptions.OrganizationExceptions;
 import org.merra.mapper.OrganizationAffiliationMapper;
@@ -375,9 +379,9 @@ public class OrganizationService {
 	@Transactional
 	public NewOrganizationResponse newOrganization(CreateOrganizationRequest req) {
 
-		// 1. Check if an organization with the given display name or legal name already exists
-		boolean checkNameExist = organizationRepository.existsByDisplayNameOrLegalNameIgnoreCase(req.displayName());
-		if (checkNameExist) {
+		// 1. Check if an organization with the given display name already exists
+		boolean checkNameDuplicate = organizationRepository.existsByDisplayNameIgnoreCase(req.displayName());
+		if (checkNameDuplicate) {
 			throw new ResourceAlreadyExistsException("Organization name already exists: " + req.displayName());
 		}
 
@@ -402,6 +406,9 @@ public class OrganizationService {
 				req.country(),
 				financialYearEmb,
 				req.currency());
+		if (req.legalName() != null && !req.legalName().isBlank()) {
+			org.setLegalName(req.legalName().trim());
+		}
 
 		// 6. Set organization default configurations
 		org.setTimeZone("UTC");
@@ -421,9 +428,10 @@ public class OrganizationService {
 		OrganizationMembers member = new OrganizationMembers(newOrganization, user);
 		organizationMembersRepository.save(member);
 
-		// 10. Update user account ownership flags and persist changes in a single write
+		// 10. Update user account ownership flags and account-level role in a single write
 		user.setOwner(true);
 		user.setPartOfOrganization(true);
+		user.setRoles(OrganizationPrivilege.ROLE_USER);
 		userAccountRepository.save(user);
 
 		// 11. Cache tenant metadata in Redis
@@ -453,6 +461,14 @@ public class OrganizationService {
 		workspace.setCurrentOrganization(newOrganization);
 		workspace.setLastActiveAt(OffsetDateTime.now());
 		userWorkspaceStateRepository.save(workspace);
+
+		// Evict cached principal details and org member role cache
+		try {
+			redisTemplate.delete(RedisKeys.getPrincipalKey(user.getUserId()));
+			redisTemplate.delete(RedisKeys.getOrgMemberRoleKey(user.getUserId(), newOrganization.getId()));
+		} catch (Exception e) {
+			logger.warn("Failed to evict principal cache after creating organization: {}", e.getMessage());
+		}
 
 		// 13. Check if user full name is present and map the response DTO
 		String userFullName = user.getFullName().orElse(null);
@@ -585,6 +601,118 @@ public class OrganizationService {
 		return organizationMapper.toCurrentOrganizationResponse(currentOrganization);
 	}
 
+	/**
+	 * Retrieves all members of the authenticated user's current organization,
+	 * including active members and pending invitees with their assigned roles.
+	 *
+	 * @return a list of {@link OrganizationMemberResponse} records
+	 */
+	@Transactional(readOnly = true)
+	public List<OrganizationMemberResponse> getOrganizationMembers() {
+		Organization currentOrganization = userWorkspaceStateRepository.findCurrentOrganizationByPrincipal()
+				.orElseThrow(() -> new EntityNotFoundException(OrganizationExceptions.NOT_FOUND_CURRENT_ORGANIZATION));
+
+		List<OrganizationMembers> rows = organizationMembersRepository
+				.findMembersByOrganizationId(currentOrganization.getId());
+
+		Map<String, OrganizationMemberResponse> deduplicated = new java.util.LinkedHashMap<>();
+		for (OrganizationMembers om : rows) {
+			UserAccount memberUser = om.getUser();
+			String resolvedEmail = (om.getEmail() != null && !om.getEmail().isBlank())
+					? om.getEmail().trim()
+					: (memberUser != null && memberUser.getEmail() != null ? memberUser.getEmail().trim() : "");
+
+			String fullName = null;
+			if (memberUser != null) {
+				String first = memberUser.getFirstName() != null ? memberUser.getFirstName().trim() : "";
+				String last = memberUser.getLastName() != null ? memberUser.getLastName().trim() : "";
+				String combined = (first + " " + last).trim();
+				if (!combined.isBlank()) {
+					fullName = combined;
+				}
+			}
+
+			String invitedBy = null;
+			UserAccount inviter = om.getInvitationBy();
+			if (inviter != null) {
+				String invFirst = inviter.getFirstName() != null ? inviter.getFirstName().trim() : "";
+				String invLast = inviter.getLastName() != null ? inviter.getLastName().trim() : "";
+				String invCombined = (invFirst + " " + invLast).trim();
+				invitedBy = !invCombined.isBlank() ? invCombined : inviter.getEmail();
+			}
+
+			boolean hasProfileImage = memberUser != null
+					&& memberUser.getProfileUrl() != null
+					&& !memberUser.getProfileUrl().isBlank();
+
+			String normalizedRole = OrganizationRole.fromStringOptional(om.getRole())
+					.map(OrganizationRole::name)
+					.orElse(om.getRole());
+
+			OrganizationMemberResponse dto = new OrganizationMemberResponse(
+					om.getId(),
+					memberUser != null ? memberUser.getUserId() : null,
+					fullName,
+					resolvedEmail,
+					normalizedRole,
+					om.getStatus(),
+					Boolean.TRUE.equals(om.getIsCreator()),
+					Boolean.TRUE.equals(om.getIsInvited()),
+					invitedBy,
+					om.getInvitationDate(),
+					om.getDateJoined(),
+					hasProfileImage
+			);
+
+			String key = !resolvedEmail.isBlank()
+					? resolvedEmail.toLowerCase()
+					: (om.getId() != null ? om.getId().toString() : UUID.randomUUID().toString());
+
+			OrganizationMemberResponse existing = deduplicated.get(key);
+			if (existing == null || (!"ACTIVE".equalsIgnoreCase(existing.status()) && "ACTIVE".equalsIgnoreCase(dto.status()))) {
+				deduplicated.put(key, dto);
+			}
+		}
+
+		return new ArrayList<>(deduplicated.values());
+	}
+
+	/**
+	 * Selects and activates the specified organization as the current workspace for
+	 * the authenticated user, creating or updating their {@link UserWorkspaceState}
+	 * record and refreshing {@code last_active_at}.
+	 *
+	 * @param organizationId the UUID of the organization to select
+	 * @return a {@link CurrentOrganizationResponse} for the selected organization
+	 * @throws EntityNotFoundException if the user or organization is not found
+	 * @throws IllegalArgumentException if the user is not a member of the organization
+	 */
+	@Transactional
+	public CurrentOrganizationResponse selectOrganization(UUID organizationId) {
+		if (organizationId == null) {
+			throw new IllegalArgumentException("Organization ID cannot be null.");
+		}
+
+		UserAccount user = SecurityUtils.getPrincipal(UserAccount.class)
+				.orElseThrow(() -> new EntityNotFoundException("No authenticated user found."));
+
+		Organization organization = organizationRepository.findById(organizationId)
+				.orElseThrow(() -> new EntityNotFoundException(OrganizationExceptions.NOT_FOUND_CURRENT_ORGANIZATION));
+
+		boolean isMember = organizationMembersRepository.isUserMemberOfOrganization(organizationId, user.getUserId());
+		if (!isMember) {
+			throw new IllegalArgumentException("Access denied: User is not a member of the specified organization.");
+		}
+
+		UserWorkspaceState workspace = userWorkspaceStateRepository.findByUser(user)
+				.orElseGet(() -> new UserWorkspaceState(user, organization));
+		workspace.setCurrentOrganization(organization);
+		workspace.setLastActiveAt(OffsetDateTime.now());
+		userWorkspaceStateRepository.save(workspace);
+
+		return organizationMapper.toCurrentOrganizationResponse(organization);
+	}
+
 	public CurrentOrganizationResponse updateCurrentOrganization(CurrentOrganizationResponse req) {
 		final UUID organizationId = req.organizationId();
 		Optional<Organization> organizationOpt = userWorkspaceStateRepository.findCurrentOrganizationByPrincipal();
@@ -623,13 +751,225 @@ public class OrganizationService {
 							() -> new EntityNotFoundException(OrganizationExceptions.NOT_FOUND_ORGANIZATION_TYPE)));
 		}
 
-		final String requestEmail = req.address().email();
+		if (req.address() != null) {
+			final String requestEmail = req.address().email();
+			if (requestEmail != null && !Objects.equals(requestEmail, currentOrganization.getEmail())) {
+				currentOrganization.setEmail(requestEmail);
+			}
 
-		if (!Objects.equals(requestEmail, currentOrganization.getEmail())) {
-			currentOrganization.setEmail(requestEmail);
+			final String requestCountry = req.address().country();
+			if (requestCountry != null && !Objects.equals(requestCountry, currentOrganization.getCountry())) {
+				currentOrganization.setCountry(requestCountry);
+			}
+
+			final String requestCurrency = req.address().currency();
+			if (requestCurrency != null && !Objects.equals(requestCurrency, currentOrganization.getDefaultCurrency())) {
+				currentOrganization.setDefaultCurrency(requestCurrency);
+			}
+
+			final String requestTimeZone = req.address().timeZone();
+			if (requestTimeZone != null && !Objects.equals(requestTimeZone, currentOrganization.getTimeZone())) {
+				currentOrganization.setTimeZone(requestTimeZone);
+			}
+
+			if (req.address().addresses() != null) {
+				updateOrganizationAddresses(currentOrganization, req.address().addresses());
+			}
+		}
+
+		if (req.website() != null && !Objects.equals(req.website(), currentOrganization.getWebsite())) {
+			currentOrganization.setWebsite(req.website());
+		}
+
+		if (req.financialYear() != null && req.financialYear().yearEndDay() != null && req.financialYear().yearEndMonth() != null) {
+			try {
+				int day = Integer.parseInt(req.financialYear().yearEndDay());
+				int month = Integer.parseInt(req.financialYear().yearEndMonth());
+				currentOrganization.setFinancialYear(new FinancialYearEmb(day, month));
+			} catch (NumberFormatException ignored) {
+			}
+		}
+
+		if (req.externalLinks() != null) {
+			Set<ExternalLinksEmb> updatedLinks = new java.util.LinkedHashSet<>();
+			for (CurrentOrganizationResponse.ExternalLink link : req.externalLinks()) {
+				if (link != null && link.linkType() != null && !link.linkType().isBlank()
+						&& link.url() != null && !link.url().isBlank()) {
+					updatedLinks.add(new ExternalLinksEmb(link.linkType().trim().toUpperCase(), link.url().trim()));
+				}
+			}
+			currentOrganization.setExternalLinks(updatedLinks);
 		}
 
 		organizationRepository.save(currentOrganization);
 		return organizationMapper.toCurrentOrganizationResponse(currentOrganization);
+	}
+
+	/**
+	 * Updates the organization role for an existing member of the current organization.
+	 */
+	@Transactional
+	public OrganizationMemberResponse updateMemberRole(UUID memberId, String newRoleRaw) {
+		if (memberId == null) {
+			throw new IllegalArgumentException("Member ID cannot be null.");
+		}
+		Organization currentOrg = userWorkspaceStateRepository.findCurrentOrganizationByPrincipal()
+				.orElseThrow(() -> new EntityNotFoundException(OrganizationExceptions.NOT_FOUND_CURRENT_ORGANIZATION));
+
+		OrganizationMembers member = organizationMembersRepository
+				.findByIdAndOrganizationId(memberId, currentOrg.getId())
+				.orElseThrow(() -> new EntityNotFoundException("Organization member not found: " + memberId));
+
+		if (Boolean.TRUE.equals(member.getIsCreator())) {
+			throw new IllegalArgumentException("The organization creator's role cannot be changed.");
+		}
+
+		OrganizationRole newRole = OrganizationRole.fromString(newRoleRaw);
+		OrganizationRole currentRole = OrganizationRole.fromStringOptional(member.getRole()).orElse(null);
+
+		if (currentRole == OrganizationRole.ADMINISTRATOR
+				&& newRole != OrganizationRole.ADMINISTRATOR
+				&& UserAccountStatusEn.ACTIVE.name().equalsIgnoreCase(member.getStatus())
+				&& organizationMembersRepository.countActiveAdministrators(currentOrg.getId()) <= 1) {
+			throw new IllegalArgumentException("Cannot demote the last active administrator of the organization.");
+		}
+
+		member.setRole(newRole.name());
+		member.setDateUpdated(java.time.LocalDate.now());
+		OrganizationMembers saved = organizationMembersRepository.save(member);
+
+		UserAccount memberUser = saved.getUser();
+		if (memberUser != null && memberUser.getUserId() != null) {
+			evictMemberCaches(memberUser.getUserId(), currentOrg.getId());
+		}
+
+		return getOrganizationMembers().stream()
+				.filter(m -> memberId.equals(m.id()))
+				.findFirst()
+				.orElseGet(() -> new OrganizationMemberResponse(
+						saved.getId(),
+						memberUser != null ? memberUser.getUserId() : null,
+						memberUser != null ? memberUser.getFullName().orElse(null) : null,
+						saved.getEmail(),
+						saved.getRole(),
+						saved.getStatus(),
+						Boolean.TRUE.equals(saved.getIsCreator()),
+						Boolean.TRUE.equals(saved.getIsInvited()),
+						null,
+						saved.getInvitationDate(),
+						saved.getDateJoined(),
+						false));
+	}
+
+	/**
+	 * Removes a member from the current organization and reverts their account role to {@code ROLE_IDLE}
+	 * if they no longer belong to any active organization.
+	 */
+	@Transactional
+	public void removeMember(UUID memberId) {
+		if (memberId == null) {
+			throw new IllegalArgumentException("Member ID cannot be null.");
+		}
+		Organization currentOrg = userWorkspaceStateRepository.findCurrentOrganizationByPrincipal()
+				.orElseThrow(() -> new EntityNotFoundException(OrganizationExceptions.NOT_FOUND_CURRENT_ORGANIZATION));
+
+		OrganizationMembers member = organizationMembersRepository
+				.findByIdAndOrganizationId(memberId, currentOrg.getId())
+				.orElseThrow(() -> new EntityNotFoundException("Organization member not found: " + memberId));
+
+		if (Boolean.TRUE.equals(member.getIsCreator())) {
+			throw new IllegalArgumentException("The organization creator cannot be removed.");
+		}
+
+		OrganizationRole currentRole = OrganizationRole.fromStringOptional(member.getRole()).orElse(null);
+		if (currentRole == OrganizationRole.ADMINISTRATOR
+				&& UserAccountStatusEn.ACTIVE.name().equalsIgnoreCase(member.getStatus())
+				&& organizationMembersRepository.countActiveAdministrators(currentOrg.getId()) <= 1) {
+			throw new IllegalArgumentException("Cannot remove the last active administrator of the organization.");
+		}
+
+		UserAccount memberUser = member.getUser();
+		organizationMembersRepository.delete(member);
+		organizationMembersRepository.flush();
+
+		if (memberUser != null && memberUser.getUserId() != null) {
+			long remainingOrgs = organizationMembersRepository.countActiveMembershipsByUserId(memberUser.getUserId());
+			if (remainingOrgs == 0) {
+				memberUser.setPartOfOrganization(false);
+				memberUser.setRoles(OrganizationPrivilege.ROLE_IDLE);
+				userAccountRepository.save(memberUser);
+			}
+			userWorkspaceStateRepository.findByUserId(memberUser.getUserId())
+					.filter(ws -> ws.getCurrentOrganization() != null
+							&& currentOrg.getId().equals(ws.getCurrentOrganization().getId()))
+					.ifPresent(ws -> userWorkspaceStateRepository.deleteByUserId(memberUser.getUserId()));
+			evictMemberCaches(memberUser.getUserId(), currentOrg.getId());
+		}
+	}
+
+	private void evictMemberCaches(UUID userId, UUID organizationId) {
+		if (redisTemplate == null) {
+			return;
+		}
+		try {
+			redisTemplate.delete(RedisKeys.getOrgMemberRoleKey(userId, organizationId));
+			redisTemplate.delete(RedisKeys.getPrincipalKey(userId));
+		} catch (Exception e) {
+			logger.warn("Failed to evict caches for user {} in org {}: {}", userId, organizationId, e.getMessage());
+		}
+	}
+
+	private void updateOrganizationAddresses(Organization org, List<CurrentOrganizationResponse.Contact.Address> addressDtos) {
+		if (org.getAddresses() == null) {
+			org.setAddresses(new ArrayList<>());
+		} else {
+			org.getAddresses().clear();
+		}
+
+		if (addressDtos == null || addressDtos.isEmpty()) {
+			return;
+		}
+
+		List<AddressType> allAddressTypes = addressTypeRepository.findAll();
+		for (CurrentOrganizationResponse.Contact.Address add : addressDtos) {
+			if (add == null) continue;
+			AddressType type = null;
+			if (add.type() != null) {
+				type = allAddressTypes.stream()
+						.filter(t -> t.getName().equalsIgnoreCase(add.type()) ||
+								(t.getId() != null && t.getId().toString().equalsIgnoreCase(add.type())))
+						.findFirst()
+						.orElse(null);
+			}
+			if (type == null && !allAddressTypes.isEmpty()) {
+				type = allAddressTypes.get(0);
+			}
+			if (type == null) {
+				type = addressTypeRepository.save(new AddressType(add.type() != null ? add.type() : "STREET", "Default Address Type"));
+			}
+
+			Map<String, String> addressMap = new HashMap<>();
+			if (add.addresses() != null) {
+				for (int i = 0; i < add.addresses().size(); i++) {
+					String line = add.addresses().get(i);
+					if (line != null && !line.isBlank()) {
+						addressMap.put("address" + (i + 1), line.trim());
+					}
+				}
+			}
+			if (addressMap.isEmpty()) {
+				addressMap.put("address1", "N/A");
+			}
+
+			OrganizationAddresses orgAddress = new OrganizationAddresses();
+			orgAddress.setAddresses(addressMap);
+			orgAddress.setCity(add.city() != null && !add.city().isBlank() ? add.city() : "N/A");
+			orgAddress.setPostalCode(add.postalCode() != null && !add.postalCode().isBlank() ? add.postalCode() : "N/A");
+			orgAddress.setCountry(add.country() != null && !add.country().isBlank() ? add.country() : "N/A");
+			orgAddress.setType(type);
+			orgAddress.setOrganization(org);
+
+			org.getAddresses().add(orgAddress);
+		}
 	}
 }

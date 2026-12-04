@@ -1,10 +1,13 @@
 package org.merra.services;
 
+import java.util.UUID;
+
 import org.merra.dto.PrincipalDetailsResponse;
 import org.merra.dto.PrincipalAccountSettings;
 import org.merra.entities.UserAccount;
 import org.merra.entities.UserAccountSettings;
 import org.merra.utilities.RedisKeys;
+import org.merra.utilities.SecurityUtils;
 import org.springframework.data.redis.core.RedisTemplate;
 import org.springframework.stereotype.Service;
 
@@ -31,37 +34,56 @@ public class OrganizationUsersService {
 	 *                                          in the database.
 	 */
 	public PrincipalDetailsResponse personalDetails() {
-		PrincipalDetailsResponse principalDto = (PrincipalDetailsResponse) redisTemplate.opsForValue()
-				.get(RedisKeys.PRINCIPAL);
+		UUID principalUserId = SecurityUtils.getPrincipal(UserAccount.class)
+				.map(UserAccount::getUserId)
+				.orElse(null);
+
+		PrincipalDetailsResponse principalDto = null;
+		if (principalUserId != null) {
+			Object cached = redisTemplate.opsForValue().get(RedisKeys.getPrincipalKey(principalUserId));
+			if (cached instanceof PrincipalDetailsResponse cachedDto && principalUserId.equals(cachedDto.id())) {
+				principalDto = cachedDto;
+			}
+		}
 
 		if (principalDto == null) {
 			UserAccount getPrincipal = userAccountService.getAuthenticatedUser();
+			UUID userId = getPrincipal.getUserId();
 			UserAccountSettings principalAccountSettings = getPrincipal.getAccountSettings();
-			PrincipalAccountSettings principalAccountSettingsDto = new PrincipalAccountSettings(
-					principalAccountSettings.getUserSettingId(),
-					principalAccountSettings.getUserAccount().getUserId(),
-					principalAccountSettings.getAutoAcceptInvitation(),
-					principalAccountSettings.getEmailChange());
+			if (principalAccountSettings != null) {
+				PrincipalAccountSettings principalAccountSettingsDto = new PrincipalAccountSettings(
+						principalAccountSettings.getUserSettingId(),
+						principalAccountSettings.getUserAccount().getUserId(),
+						principalAccountSettings.getAutoAcceptInvitation(),
+						principalAccountSettings.getEmailChange());
+				redisTemplate.opsForValue().set(RedisKeys.getPrincipalSettingsKey(userId), principalAccountSettingsDto,
+						RedisKeys.CONSTANT_DURATION);
+			}
 			principalDto = new PrincipalDetailsResponse(
-					getPrincipal.getUserId(),
+					userId,
 					getPrincipal.getFirstName(),
 					getPrincipal.getLastName(),
-					getPrincipal.getFullName().get(),
+					getPrincipal.getFullName().orElse(getPrincipal.getFirstName() + " " + getPrincipal.getLastName()),
 					getPrincipal.getGender(),
-					getPrincipal.getCountry(),
+					getPrincipal.getCountry() != null ? getPrincipal.getCountry() : "",
 					getPrincipal.getEmail(),
-					organizationService.getUserOrganizationAffiliation());
+					organizationService.getUserOrganizationAffiliation(),
+					getPrincipal.isEnabled(),
+					getPrincipal.getProfileUrl());
 
-			redisTemplate.opsForValue().set(RedisKeys.PRINCIPAL, principalDto, RedisKeys.CONSTANT_DURATION);
-			redisTemplate.opsForValue().set(RedisKeys.PRINCIPAL_ACCOUNT_SETTINGS, principalAccountSettingsDto,
-					RedisKeys.CONSTANT_DURATION);
+			redisTemplate.opsForValue().set(RedisKeys.getPrincipalKey(userId), principalDto, RedisKeys.CONSTANT_DURATION);
 		}
 		return principalDto;
 	}
 
 	public PrincipalDetailsResponse updatePrincipalDetails(PrincipalDetailsResponse profile) {
 		userAccountService.updateUserAccountProfile(profile);
-		redisTemplate.delete(RedisKeys.PRINCIPAL);
+		UUID userId = SecurityUtils.getPrincipal(UserAccount.class)
+				.map(UserAccount::getUserId)
+				.orElse(profile != null ? profile.id() : null);
+		if (userId != null) {
+			redisTemplate.delete(RedisKeys.getPrincipalKey(userId));
+		}
 		return personalDetails();
 	}
 }

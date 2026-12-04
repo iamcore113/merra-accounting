@@ -2,7 +2,7 @@
   <div class="page-header">
     <div class="header-text">
       <h1 class="page-title">Invoices</h1>
-      <p class="page-subtitle">Track, approve, and manage customer billing</p>
+      <p class="page-subtitle">Track, approve, and manage customer sales and supplier expenses</p>
     </div>
     <div class="header-actions">
       <a routerLink="/main/invoice/new">
@@ -11,8 +11,39 @@
     </div>
   </div>
 
+  <!-- Primary Type Navigation Tabs (All, Customer Invoices, Supplier Invoices) -->
+  <div class="type-nav-tabs">
+    <button
+      type="button"
+      class="type-tab-btn"
+      [class.active]="selectedType === 'ALL'"
+      (click)="setType('ALL')">
+      <i class="pi pi-receipt"></i>
+      <span>All Invoices</span>
+      <span class="count-badge">{{ allCount }}</span>
+    </button>
+    <button
+      type="button"
+      class="type-tab-btn"
+      [class.active]="selectedType === 'CUSTOMER'"
+      (click)="setType('CUSTOMER')">
+      <i class="pi pi-arrow-up-right"></i>
+      <span>Customer Invoices</span>
+      <span class="count-badge customer-badge">{{ customerCount }}</span>
+    </button>
+    <button
+      type="button"
+      class="type-tab-btn"
+      [class.active]="selectedType === 'SUPPLIER'"
+      (click)="setType('SUPPLIER')">
+      <i class="pi pi-arrow-down-left"></i>
+      <span>Supplier Invoices</span>
+      <span class="count-badge supplier-badge">{{ supplierCount }}</span>
+    </button>
+  </div>
+
   <div class="invoice-card">
-    <!-- Filter Tabs & Search Bar -->
+    <!-- Filter Tabs (Status) & Search Bar -->
     <div class="table-controls">
       <div class="status-tabs">
         <button
@@ -52,14 +83,14 @@
           [pSize]="'small'"
           type="text"
           [(ngModel)]="searchQuery"
-          placeholder="Search by invoice # or contact..."
+          [placeholder]="selectedType === 'CUSTOMER' ? 'Search customer invoices...' : (selectedType === 'SUPPLIER' ? 'Search supplier invoices...' : 'Search by invoice # or contact...')"
           class="search-input" />
       </p-iconfield>
     </div>
 
     <!-- Table -->
     <p-table
-      [value]="filteredInvoices"
+      [value]="tableData"
       [(selection)]="selectedInvoices"
       dataKey="id"
       [size]="'small'"
@@ -68,42 +99,120 @@
       <ng-template #header>
         <tr>
           <th style="width: 3.5rem">
-            <p-tableHeaderCheckbox></p-tableHeaderCheckbox>
+            <p-tableHeaderCheckbox [disabled]="isLoading"></p-tableHeaderCheckbox>
           </th>
           <th>Invoice #</th>
+          <th style="width: 8rem">Type</th>
           <th>Contact</th>
           <th>Issue Date</th>
           <th>Due Date</th>
           <th class="text-center" style="width: 7rem">Status</th>
           <th class="text-right" style="width: 9rem">Total Amount</th>
+          <th class="text-center" style="width: 5rem">Preview</th>
         </tr>
       </ng-template>
       <ng-template #body let-inv>
-        <tr [pSelectableRow]="inv">
-          <td>
-            <p-tableCheckbox [value]="inv"></p-tableCheckbox>
-          </td>
-          <td class="inv-number-cell">
-            <a routerLink="/main/invoice/new" class="inv-link">{{ inv.invoiceNumber }}</a>
-          </td>
-          <td class="font-medium">{{ inv.contactName }}</td>
-          <td class="text-secondary">{{ inv.issueDate }}</td>
-          <td class="text-secondary">{{ inv.dueDate }}</td>
-          <td class="text-center">
-            <p-tag [value]="inv.status" [severity]="getStatusSeverity(inv.status)" [rounded]="false"></p-tag>
-          </td>
-          <td class="text-right font-medium">${{ inv.totalAmount | number:'1.2-2' }}</td>
-        </tr>
+        @if (isLoading) {
+          <tr class="skeleton-row">
+            <td>
+              <p-skeleton width="1.25rem" height="1.25rem" borderRadius="3px"></p-skeleton>
+            </td>
+            <td>
+              <p-skeleton width="6rem" height="1rem" borderRadius="3px"></p-skeleton>
+            </td>
+            <td>
+              <p-skeleton width="4.5rem" height="1.25rem" borderRadius="3px"></p-skeleton>
+            </td>
+            <td>
+              <div class="contact-name-cell">
+                <p-skeleton width="8.5rem" height="1rem" borderRadius="3px"></p-skeleton>
+                <p-skeleton width="1.75rem" height="1rem" borderRadius="3px"></p-skeleton>
+              </div>
+            </td>
+            <td>
+              <p-skeleton width="5.5rem" height="1rem" borderRadius="3px"></p-skeleton>
+            </td>
+            <td>
+              <p-skeleton width="5.5rem" height="1rem" borderRadius="3px"></p-skeleton>
+            </td>
+            <td class="text-center">
+              <div class="flex-center">
+                <p-skeleton width="4.5rem" height="1.25rem" borderRadius="3px"></p-skeleton>
+              </div>
+            </td>
+            <td class="text-right">
+              <div class="flex-right">
+                <p-skeleton width="4.5rem" height="1rem" borderRadius="3px"></p-skeleton>
+              </div>
+            </td>
+            <td class="text-center">
+              <div class="flex-center">
+                <p-skeleton shape="circle" size="24px"></p-skeleton>
+              </div>
+            </td>
+          </tr>
+        } @else {
+          <tr [pSelectableRow]="inv">
+            <td>
+              <p-tableCheckbox [value]="inv"></p-tableCheckbox>
+            </td>
+            <td class="inv-number-cell">
+              <a [routerLink]="['/main/invoice', inv.id]" class="inv-link" pTooltip="Click to view/edit invoice details">{{ inv.invoiceNumber }}</a>
+            </td>
+            <td>
+              <p-tag
+                [value]="getTypeLabel(inv.type)"
+                [severity]="getTypeTagSeverity(inv.type)"
+                [rounded]="false"
+                class="type-tag">
+              </p-tag>
+            </td>
+            <td class="font-medium">
+              <div class="contact-name-cell">
+                <span>{{ inv.contactName }}</span>
+                @if (inv.contactType) {
+                  <span class="contact-initials-badge" [class.badge-both]="inv.contactType === 'BT'">
+                    {{ inv.contactType }}
+                  </span>
+                }
+              </div>
+            </td>
+            <td class="text-secondary">{{ inv.issueDate }}</td>
+            <td class="text-secondary">{{ inv.dueDate }}</td>
+            <td class="text-center">
+              <p-tag [value]="inv.status" [severity]="getStatusSeverity(inv.status)" [rounded]="false"></p-tag>
+            </td>
+            <td class="text-right font-medium">${{ inv.totalAmount | number:'1.2-2' }}</td>
+            <td class="text-center">
+              <p-button
+                icon="pi pi-eye"
+                [rounded]="true"
+                [text]="true"
+                [size]="'small'"
+                pTooltip="Preview Invoice"
+                [routerLink]="['/main/invoice/preview', inv.id]">
+              </p-button>
+            </td>
+          </tr>
+        }
       </ng-template>
       <ng-template #emptymessage>
         <tr>
-          <td colspan="7" class="empty-state-cell">
+          <td colspan="9" class="empty-state-cell">
             <div class="empty-state">
               <i class="pi pi-receipt empty-icon"></i>
-              <p class="empty-title">No invoices found</p>
-              <p class="empty-desc">There are no invoices matching your current filter criteria.</p>
+              <p class="empty-title">
+                {{ selectedType === 'CUSTOMER' ? 'No customer invoices found' : (selectedType === 'SUPPLIER' ? 'No supplier invoices found' : 'No invoices found') }}
+              </p>
+              <p class="empty-desc">
+                {{ searchQuery ? 'No records match your search criteria.' : 'There are no invoices matching your current filter criteria.' }}
+              </p>
               <a routerLink="/main/invoice/new">
-                <p-button label="Create Invoice" icon="pi pi-plus" [size]="'small'"></p-button>
+                <p-button
+                  [label]="selectedType === 'CUSTOMER' ? 'New Customer Invoice' : (selectedType === 'SUPPLIER' ? 'New Supplier Invoice' : 'Create Invoice')"
+                  icon="pi pi-plus"
+                  [size]="'small'">
+                </p-button>
               </a>
             </div>
           </td>

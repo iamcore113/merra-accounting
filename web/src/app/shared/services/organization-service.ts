@@ -1,6 +1,15 @@
 import { HttpClient } from '@angular/common/http';
 import { inject, Injectable } from '@angular/core';
-import { CREATE_ORGANIZATION, ORGANIZATION_METADATA_URL, CURRENT_ORGANIZATION, CURRENT_ORGANIZATION_UPDATE } from '../api/organization';
+import {
+  CREATE_ORGANIZATION,
+  ORGANIZATION_METADATA_URL,
+  CURRENT_ORGANIZATION,
+  ORGANIZATION_MEMBERS_URL,
+  CURRENT_ORGANIZATION_UPDATE,
+  SELECT_ORGANIZATION,
+  ORGANIZATION_AFFILIATIONS_URL,
+  ORGANIZATION_PROFILE_IMAGE,
+} from '../api/organization';
 import { Observable } from 'rxjs';
 import { Config } from '../models/api_response';
 import { CreateOrganizationRequest, CurrentOrganizationResponse } from '../models/organization';
@@ -33,8 +42,61 @@ export class OrganizationService {
     });
   }
 
+  getOrganizationMembers(): Observable<Config> {
+    return this.http.get<Config>(ORGANIZATION_MEMBERS_URL, {
+      context: new HttpContext().set(IS_AUTHENTICATED, true)
+    });
+  }
+
+  getOrganizationMemberProfileImage(userId: string): Observable<Blob> {
+    return this.http.get(`${ORGANIZATION_MEMBERS_URL}/${userId}/profile-image`, {
+      responseType: 'blob',
+      context: new HttpContext().set(IS_AUTHENTICATED, true)
+    });
+  }
+
   updateCurrentOrganization(req: CurrentOrganizationResponse): Observable<Config> {
     return this.http.put<Config>(CURRENT_ORGANIZATION_UPDATE, req, {
+      context: new HttpContext().set(IS_AUTHENTICATED, true)
+    });
+  }
+
+  uploadProfileImage(file: File): Observable<Config> {
+    const formData = new FormData();
+    formData.append('file', file);
+    return this.http.post<Config>(ORGANIZATION_PROFILE_IMAGE, formData, {
+      context: new HttpContext().set(IS_AUTHENTICATED, true)
+    });
+  }
+
+  getProfileImage(): Observable<Blob> {
+    return this.http.get(ORGANIZATION_PROFILE_IMAGE, {
+      responseType: 'blob',
+      context: new HttpContext().set(IS_AUTHENTICATED, true)
+    });
+  }
+
+  deleteProfileImage(): Observable<Config> {
+    return this.http.delete<Config>(ORGANIZATION_PROFILE_IMAGE, {
+      context: new HttpContext().set(IS_AUTHENTICATED, true)
+    });
+  }
+
+  getAffiliatedOrganizationProfileImage(organizationId: string): Observable<Blob> {
+    return this.http.get(`${ORGANIZATION_AFFILIATIONS_URL}${organizationId}/profile-image`, {
+      responseType: 'blob',
+      context: new HttpContext().set(IS_AUTHENTICATED, true)
+    });
+  }
+
+  getUserOrganizationAffiliations(): Observable<Config> {
+    return this.http.get<Config>(ORGANIZATION_AFFILIATIONS_URL, {
+      context: new HttpContext().set(IS_AUTHENTICATED, true)
+    });
+  }
+
+  selectOrganization(organizationId: string): Observable<Config> {
+    return this.http.post<Config>(`${SELECT_ORGANIZATION}${organizationId}`, {}, {
       context: new HttpContext().set(IS_AUTHENTICATED, true)
     });
   }

@@ -61,6 +61,7 @@ export interface OrganizationAddress {
 // Corresponds to: backend/organization/src/main/java/org/merra/dto/CreateOrganizationRequest.java
 export interface CreateOrganizationRequest {
   displayName: string;
+  legalName?: string;
   type: string;
   email: string;
   country: string;
@@ -272,6 +273,12 @@ export interface CurrentOrganizationResponseFinancialYear {
   yearEndMonth: string;
 }
 
+// Corresponds to: backend/organization/src/main/java/org/merra/dto/CurrentOrganizationResponse.ExternalLink
+export interface CurrentOrganizationResponseExternalLink {
+  linkType: string;
+  url: string;
+}
+
 // Corresponds to: backend/organization/src/main/java/org/merra/dto/CurrentOrganizationResponse.java
 export interface CurrentOrganizationResponse {
   organizationId: string;
@@ -282,13 +289,33 @@ export interface CurrentOrganizationResponse {
   createdDate: string;
   status: string;
   financialYear: CurrentOrganizationResponseFinancialYear;
+  externalLinks?: CurrentOrganizationResponseExternalLink[];
+}
+
+// Corresponds to: backend/organization/src/main/java/org/merra/dto/OrganizationMemberResponse.java
+export interface OrganizationMemberResponse {
+  id: string;
+  userId?: string | null;
+  fullName?: string | null;
+  email: string;
+  role: string;
+  status: 'ACTIVE' | 'PENDING' | 'INACTIVE' | string;
+  isCreator: boolean;
+  isInvited: boolean;
+  invitedBy?: string | null;
+  invitationDate?: string | null;
+  dateJoined?: string | null;
+  expiresAt?: string | null;
+  hasProfileImage?: boolean;
 }
 
 // Corresponds to: backend/user/src/main/java/org/merra/dto/UserOrganizationAffiliation.Organizations
 export interface OrganizationAffiliation {
   organizationId: string;
   organizationName: string;
+  legalName?: string;
   role: string;
+  hasProfileImage?: boolean;
 }
 
 // Corresponds to: backend/user/src/main/java/org/merra/dto/UserOrganizationAffiliation.java
@@ -307,4 +334,7 @@ export interface PrincipalDetailsResponse {
   country: string;
   email: string;
   organizationAffiliation: UserOrganizationAffiliation;
+  isEnabled?: boolean;
+  enabled?: boolean;
+  profileUrl?: string | null;
 }
