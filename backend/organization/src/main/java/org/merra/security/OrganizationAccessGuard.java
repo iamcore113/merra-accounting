@@ -82,6 +82,16 @@ public class OrganizationAccessGuard {
 		throw new AccessDeniedException("Insufficient privileges to manage general contacts.");
 	}
 
+	public void checkInvoiceRemindersRead() {
+		requireAuthority(OrganizationPrivilege.ORG_INVOICE_REMINDERS_READ,
+				"Only organization Administrators and Standard members can view invoice reminder settings.");
+	}
+
+	public void checkInvoiceRemindersManage() {
+		requireAuthority(OrganizationPrivilege.ORG_INVOICE_REMINDERS_MANAGE,
+				"Only organization Administrators and Standard members can manage invoice reminder settings.");
+	}
+
 	public boolean hasAuthority(String requiredAuthority) {
 		Authentication auth = SecurityContextHolder.getContext().getAuthentication();
 		if (auth == null || !auth.isAuthenticated()) {

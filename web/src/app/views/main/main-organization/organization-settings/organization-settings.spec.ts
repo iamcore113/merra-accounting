@@ -240,6 +240,111 @@ describe('OrganizationSettings', () => {
     expect(component.invoiceReminderDaysBefore).toBe(5);
   });
 
+  it('should show confirmation dialog explaining consequences when toggling off invoice reminders', async () => {
+    const dialogService = TestBed.inject(DialogService);
+    const closeSubject = new (await import('rxjs')).Subject<boolean>();
+    const openSpy = spyOn(dialogService, 'open').and.returnValue({
+      onClose: closeSubject.asObservable(),
+    } as any);
+
+    // Cancel ("Keep Enabled") path: switch must stay true before and after closing
+    component.onInvoiceRemindersToggleClick(new MouseEvent('click'));
+
+    expect(openSpy).toHaveBeenCalled();
+    const dialogConfig = openSpy.calls.mostRecent().args[1] as any;
+    expect(dialogConfig?.data?.title).toBe('Turn Off Invoice Reminders?');
+    expect(dialogConfig?.data?.messages?.join(' ')).toContain('stop all automated due-date reminder emails');
+    expect(component.invoiceRemindersEnabled).toBeTrue();
+
+    closeSubject.next(false);
+    expect(component.invoiceRemindersEnabled).toBeTrue();
+    expect(invoiceReminderServiceSpy.updateSettings).not.toHaveBeenCalled();
+
+    // Confirm ("Turn Off Reminders") path: should disable reminders and persist via updateSettings
+    invoiceReminderServiceSpy.updateSettings.and.returnValue(of({
+      message: 'Updated',
+      success: true,
+      response: 200,
+      data: {
+        organizationId: 'org-test-uuid-settings',
+        enabled: false,
+        daysBeforeDue: 3,
+        excludedCustomerCount: 0,
+        totalCustomerCount: 1
+      }
+    }));
+
+    const confirmSubject = new (await import('rxjs')).Subject<boolean>();
+    openSpy.and.returnValue({ onClose: confirmSubject.asObservable() } as any);
+
+    component.onInvoiceRemindersToggleClick(new MouseEvent('click'));
+    expect(component.invoiceRemindersEnabled).toBeTrue();
+    confirmSubject.next(true);
+
+    expect(invoiceReminderServiceSpy.updateSettings).toHaveBeenCalledWith({
+      enabled: false,
+      daysBeforeDue: 3
+    });
+    expect(component.invoiceRemindersEnabled).toBeFalse();
+
+    // Toggling back ON should persist immediately so it survives a browser refresh
+    invoiceReminderServiceSpy.updateSettings.and.returnValue(of({
+      message: 'Updated',
+      success: true,
+      response: 200,
+      data: {
+        organizationId: 'org-test-uuid-settings',
+        enabled: true,
+        daysBeforeDue: 3,
+        excludedCustomerCount: 0,
+        totalCustomerCount: 1
+      }
+    }));
+
+    component.onInvoiceRemindersToggleClick(new MouseEvent('click'));
+    expect(invoiceReminderServiceSpy.updateSettings).toHaveBeenCalledWith({
+      enabled: true,
+      daysBeforeDue: 3
+    });
+    expect(component.invoiceRemindersEnabled).toBeTrue();
+  });
+
+  it('should block non-Administrator and non-Standard members from toggling or updating invoice reminders', () => {
+    const dialogService = TestBed.inject(DialogService);
+    const openSpy = spyOn(dialogService, 'open');
+
+    for (const restrictedRole of ['SALES', 'PURCHASES', 'SALES_AND_PURCHASES', 'DRAFT_SALES_AND_PURCHASES', 'VIEWER']) {
+      userServiceSpy.getAuthenticatedUserDetails.and.returnValue(of({
+        message: 'Success',
+        success: true,
+        response: 200,
+        data: {
+          id: 'user-restricted',
+          firstName: 'Sam',
+          lastName: 'Sales',
+          fullName: 'Sam Sales',
+          gender: 'male',
+          country: 'US',
+          email: 'sam@merra.com',
+          organizationAffiliation: {
+            count: 1,
+            organizations: [
+              { organizationId: 'org-test-uuid-settings', organizationName: 'Merra Core', role: restrictedRole }
+            ]
+          }
+        }
+      }));
+
+      component.loadOrganization();
+      expect(component.canManageInvoiceReminders).toBeFalse();
+
+      component.onInvoiceRemindersToggleClick(new MouseEvent('click'));
+      component.saveInvoiceReminderSettings();
+      expect(openSpy).not.toHaveBeenCalled();
+      expect(invoiceReminderServiceSpy.updateSettings).not.toHaveBeenCalled();
+    }
+  });
+
   it('should handle address dialog lifecycle', () => {
     component.openAddAddressDialog();
     expect(component.showAddressDialog).toBeTrue();

@@ -9,6 +9,8 @@ import { SelectModule } from 'primeng/select';
 import { TooltipModule } from 'primeng/tooltip';
 import { MessageService } from 'primeng/api';
 import { ContactService } from '../../../../shared/services/contact-service';
+import { InvoiceReminderService } from '../../../../shared/services/invoice-reminder-service';
+import { LocalStorageService } from '../../../../shared/services/local-storage-service';
 import { NetworkKeyService } from '../../../../shared/services/network-key-service';
 import { ResolveNetworkKeyResponse } from '../../../../shared/models/network-key';
 import { Config } from '../../../../shared/models/api_response';
@@ -34,6 +36,8 @@ export class NewContact implements OnInit {
   private readonly fb = inject(FormBuilder);
   private readonly router = inject(Router);
   private readonly contactService = inject(ContactService);
+  private readonly invoiceReminderService = inject(InvoiceReminderService);
+  private readonly localStorage = inject(LocalStorageService);
   private readonly networkKeyService = inject(NetworkKeyService);
   private readonly messageService = inject(MessageService);
   private readonly cdr = inject(ChangeDetectorRef);
@@ -47,6 +51,7 @@ export class NewContact implements OnInit {
   isResolvingKey = false;
   resolvedCounterparty: ResolveNetworkKeyResponse | null = null;
   resolveKeyError: string | null = null;
+  canManageInvoiceReminders = false;
 
   readonly statusOptions = [
     { label: 'Active', value: 'ACTIVE' },
@@ -77,6 +82,19 @@ export class NewContact implements OnInit {
     this.contactForm.get('isSupplier')?.valueChanges.subscribe(() => {
       this.validateAccountNumberDuplication();
     });
+
+    if (this.localStorage.getItem('access_token')) {
+      this.invoiceReminderService.getSettings().subscribe({
+        next: (res) => {
+          this.canManageInvoiceReminders = !!res?.success;
+          this.cdr.markForCheck();
+        },
+        error: () => {
+          this.canManageInvoiceReminders = false;
+          this.cdr.markForCheck();
+        },
+      });
+    }
   }
 
   get currentPrefix(): 'CUST' | 'SUP' | 'BOTH' {
@@ -249,6 +267,9 @@ export class NewContact implements OnInit {
       accountNumber: suffix ? `${this.currentPrefix}-${suffix}` : null,
       isTenant,
       counterpartyKey,
+      excludeFromInvoiceReminders: this.canManageInvoiceReminders && isCustomer
+        ? !!formValue.excludeFromInvoiceReminders
+        : false,
     };
     delete payload.accountNumberSuffix;
 

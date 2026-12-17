@@ -13,6 +13,8 @@ import { DialogModule } from 'primeng/dialog';
 import { MessageService } from 'primeng/api';
 
 import { ContactService } from '../../../../shared/services/contact-service';
+import { InvoiceReminderService } from '../../../../shared/services/invoice-reminder-service';
+import { LocalStorageService } from '../../../../shared/services/local-storage-service';
 import { NetworkKeyService } from '../../../../shared/services/network-key-service';
 import { ContactDetailResponse, UpdateContactRequest } from '../../../../shared/models/contacts';
 import { ResolveNetworkKeyResponse } from '../../../../shared/models/network-key';
@@ -42,6 +44,8 @@ export class ContactDetail implements OnInit {
   private readonly router = inject(Router);
   private readonly fb = inject(FormBuilder);
   private readonly contactService = inject(ContactService);
+  private readonly invoiceReminderService = inject(InvoiceReminderService);
+  private readonly localStorage = inject(LocalStorageService);
   private readonly networkKeyService = inject(NetworkKeyService);
   private readonly messageService = inject(MessageService);
   private readonly cdr = inject(ChangeDetectorRef);
@@ -67,6 +71,7 @@ export class ContactDetail implements OnInit {
   // Delete state
   showDeleteDialog = false;
   isDeleting = false;
+  canManageInvoiceReminders = false;
 
   readonly statusOptions = [
     { label: 'Active', value: 'ACTIVE' },
@@ -82,6 +87,18 @@ export class ContactDetail implements OnInit {
       return;
     }
     this.loadContactDetails(this.contactId);
+    if (this.localStorage.getItem('access_token')) {
+      this.invoiceReminderService.getSettings().subscribe({
+        next: (res) => {
+          this.canManageInvoiceReminders = !!res?.success;
+          this.cdr.markForCheck();
+        },
+        error: () => {
+          this.canManageInvoiceReminders = false;
+          this.cdr.markForCheck();
+        },
+      });
+    }
   }
 
   private initForm(): void {
@@ -378,7 +395,9 @@ export class ContactDetail implements OnInit {
       contactStatus: formValue.contactStatus || 'ACTIVE',
       isTenant,
       counterpartyKey,
-      excludeFromInvoiceReminders: isCustomer ? !!formValue.excludeFromInvoiceReminders : false,
+      excludeFromInvoiceReminders: this.canManageInvoiceReminders
+        ? (isCustomer ? !!formValue.excludeFromInvoiceReminders : false)
+        : undefined,
     };
 
     this.contactService.updateContact(this.contactId, payload).subscribe({

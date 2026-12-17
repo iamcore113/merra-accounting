@@ -30,8 +30,10 @@ import org.merra.repositories.InvoiceRepository;
 import org.merra.repositories.OrganizationRepository;
 import org.merra.repositories.UserAccountRepository;
 import org.merra.repositories.UserWorkspaceStateRepository;
+import org.merra.security.OrganizationAccessGuard;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -56,6 +58,7 @@ public class InvoiceReminderService {
     private final UserAccountRepository userAccountRepository;
     private final NotificationService notificationService;
     private final NotificationEmailService notificationEmailService;
+    private final OrganizationAccessGuard organizationAccessGuard;
 
     public InvoiceReminderService(
             OrganizationRepository organizationRepository,
@@ -66,6 +69,21 @@ public class InvoiceReminderService {
             UserAccountRepository userAccountRepository,
             NotificationService notificationService,
             NotificationEmailService notificationEmailService) {
+        this(organizationRepository, contactRepository, invoiceRepository, invoiceReminderLogRepository,
+                userWorkspaceStateRepository, userAccountRepository, notificationService, notificationEmailService, null);
+    }
+
+    @Autowired
+    public InvoiceReminderService(
+            OrganizationRepository organizationRepository,
+            ContactRepository contactRepository,
+            InvoiceRepository invoiceRepository,
+            InvoiceReminderLogRepository invoiceReminderLogRepository,
+            UserWorkspaceStateRepository userWorkspaceStateRepository,
+            UserAccountRepository userAccountRepository,
+            NotificationService notificationService,
+            NotificationEmailService notificationEmailService,
+            @Autowired(required = false) OrganizationAccessGuard organizationAccessGuard) {
         this.organizationRepository = organizationRepository;
         this.contactRepository = contactRepository;
         this.invoiceRepository = invoiceRepository;
@@ -74,16 +92,23 @@ public class InvoiceReminderService {
         this.userAccountRepository = userAccountRepository;
         this.notificationService = notificationService;
         this.notificationEmailService = notificationEmailService;
+        this.organizationAccessGuard = organizationAccessGuard;
     }
 
     @Transactional(readOnly = true)
     public InvoiceReminderSettingsResponse getSettings() {
+        if (organizationAccessGuard != null) {
+            organizationAccessGuard.checkInvoiceRemindersRead();
+        }
         Organization currentOrg = getCurrentOrganization();
         return toSettingsResponse(currentOrg);
     }
 
     @Transactional
     public InvoiceReminderSettingsResponse updateSettings(UpdateInvoiceReminderSettingsRequest request) {
+        if (organizationAccessGuard != null) {
+            organizationAccessGuard.checkInvoiceRemindersManage();
+        }
         if (request == null) {
             throw new IllegalArgumentException("Invoice reminder settings request cannot be null.");
         }
@@ -96,6 +121,9 @@ public class InvoiceReminderService {
 
     @Transactional(readOnly = true)
     public List<InvoiceReminderContactResponse> getCustomerContacts() {
+        if (organizationAccessGuard != null) {
+            organizationAccessGuard.checkInvoiceRemindersRead();
+        }
         Organization currentOrg = getCurrentOrganization();
         return contactRepository.findCustomerContactsByOrganizationId(currentOrg.getId())
                 .stream()
@@ -105,6 +133,9 @@ public class InvoiceReminderService {
 
     @Transactional
     public InvoiceReminderContactResponse setContactExclusion(UUID contactId, boolean excluded) {
+        if (organizationAccessGuard != null) {
+            organizationAccessGuard.checkInvoiceRemindersManage();
+        }
         if (contactId == null) {
             throw new IllegalArgumentException("Contact ID cannot be null.");
         }
@@ -123,6 +154,9 @@ public class InvoiceReminderService {
 
     @Transactional
     public List<InvoiceReminderContactResponse> bulkSetContactExclusions(List<UUID> excludedContactIds) {
+        if (organizationAccessGuard != null) {
+            organizationAccessGuard.checkInvoiceRemindersManage();
+        }
         Organization currentOrg = getCurrentOrganization();
         Set<UUID> excludedSet = excludedContactIds != null ? new HashSet<>(excludedContactIds) : Set.of();
 

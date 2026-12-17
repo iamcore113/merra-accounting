@@ -300,7 +300,7 @@
                   styleClass="w-full"></p-select>
               </div>
 
-              @if (editForm.get('isCustomer')?.value) {
+              @if (editForm.get('isCustomer')?.value && canManageInvoiceReminders) {
                 <div class="form-field-wrapper">
                   <div class="checkbox-option">
                     <p-checkbox

@@ -98,7 +98,11 @@ public class ContactService {
 		}
 		contact.setIsSupplier(isSup);
 		contact.setIsCustomer(isCust);
-		contact.setExcludeFromInvoiceReminders(Boolean.TRUE.equals(request.excludeFromInvoiceReminders()));
+		boolean requestedExclude = Boolean.TRUE.equals(request.excludeFromInvoiceReminders());
+		if (requestedExclude && organizationAccessGuard != null) {
+			organizationAccessGuard.checkInvoiceRemindersManage();
+		}
+		contact.setExcludeFromInvoiceReminders(requestedExclude);
 
 		String expectedPrefix = (isCust && isSup) ? "BOTH" : isSup ? "SUP" : "CUST";
 		String accNum = request.accountNumber();
@@ -120,7 +124,12 @@ public class ContactService {
 		contact.setTaxNumber(request.taxNumber());
 		contact.setCompanyNumber(request.companyNumber());
 		if (request.excludeFromInvoiceReminders() != null) {
-			contact.setExcludeFromInvoiceReminders(request.excludeFromInvoiceReminders());
+			boolean currentExclude = Boolean.TRUE.equals(contact.getExcludeFromInvoiceReminders());
+			boolean nextExclude = Boolean.TRUE.equals(request.excludeFromInvoiceReminders());
+			if (currentExclude != nextExclude && organizationAccessGuard != null) {
+				organizationAccessGuard.checkInvoiceRemindersManage();
+			}
+			contact.setExcludeFromInvoiceReminders(nextExclude);
 		}
 		if (request.contactStatus() != null && !request.contactStatus().isBlank()) {
 			contact.setContactStatus(request.contactStatus());
@@ -237,7 +246,11 @@ public class ContactService {
 		}
 		contact.setIsSupplier(isSup);
 		contact.setIsCustomer(isCust);
-		contact.setExcludeFromInvoiceReminders(Boolean.TRUE.equals(request.excludeFromInvoiceReminders()));
+		boolean requestedExclude = Boolean.TRUE.equals(request.excludeFromInvoiceReminders());
+		if (requestedExclude && organizationAccessGuard != null) {
+			organizationAccessGuard.checkInvoiceRemindersManage();
+		}
+		contact.setExcludeFromInvoiceReminders(requestedExclude);
 
 		String expectedPrefix = (isCust && isSup) ? "BOTH" : isSup ? "SUP" : "CUST";
 		String accNum = request.accountNumber();
@@ -264,7 +277,12 @@ public class ContactService {
 		contact.setTaxNumber(request.taxNumber());
 		contact.setCompanyNumber(request.companyNumber());
 		if (request.excludeFromInvoiceReminders() != null) {
-			contact.setExcludeFromInvoiceReminders(request.excludeFromInvoiceReminders());
+			boolean currentExclude = Boolean.TRUE.equals(contact.getExcludeFromInvoiceReminders());
+			boolean nextExclude = Boolean.TRUE.equals(request.excludeFromInvoiceReminders());
+			if (currentExclude != nextExclude && organizationAccessGuard != null) {
+				organizationAccessGuard.checkInvoiceRemindersManage();
+			}
+			contact.setExcludeFromInvoiceReminders(nextExclude);
 		}
 		if (request.contactStatus() != null && !request.contactStatus().isBlank()) {
 			contact.setContactStatus(request.contactStatus());

@@ -287,9 +287,10 @@ export class OrganizationSettings implements OnInit {
 
   private monthAbbreviations = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
-  // Invoice Reminders state (accessible to ADMINISTRATOR and STANDARD)
+  // Invoice Reminders state (accessible strictly to ADMINISTRATOR and STANDARD)
   currentUserOrgRole: string | null = null;
   canManageInvoiceReminders = false;
+  isCheckingReminderPermission = true;
   isLoadingInvoiceReminders = false;
   isSavingInvoiceReminders = false;
   isLoadingReminderContacts = false;
@@ -1618,9 +1619,23 @@ export class OrganizationSettings implements OnInit {
     this.router.navigate(['/main/organization']);
   }
 
+  private static readonly REMINDER_ALLOWED_ROLES = new Set([
+    'ADMINISTRATOR',
+    'CREATOR',
+    'ADVISOR',
+    'STANDARD',
+  ]);
+
+  private isAllowedReminderRole(rawRole?: string | null): boolean {
+    const normalized = (rawRole || '').trim().toUpperCase().replace(/^ROLE_/, '');
+    return OrganizationSettings.REMINDER_ALLOWED_ROLES.has(normalized);
+  }
+
   private loadCurrentUserRoleAndReminders(organizationId: string): void {
+    this.isCheckingReminderPermission = true;
     this.userService.getAuthenticatedUserDetails().subscribe({
       next: (res: Config) => {
+        this.isCheckingReminderPermission = false;
         if (res.success && 'data' in res && res.data) {
           const details = res.data as PrincipalDetailsResponse;
           const match = details.organizationAffiliation?.organizations?.find(
@@ -1628,15 +1643,18 @@ export class OrganizationSettings implements OnInit {
           );
           const normalized = (match?.role || '').trim().toUpperCase().replace(/^ROLE_/, '');
           this.currentUserOrgRole = normalized || null;
-          this.canManageInvoiceReminders = ['ADMINISTRATOR', 'CREATOR', 'ADVISOR', 'STANDARD'].includes(normalized);
+          this.canManageInvoiceReminders = this.isAllowedReminderRole(normalized);
           if (this.canManageInvoiceReminders) {
             this.loadInvoiceReminderSettings();
             this.loadReminderCustomerContacts();
           }
+        } else {
+          this.canManageInvoiceReminders = false;
         }
         this.cdr.markForCheck();
       },
       error: () => {
+        this.isCheckingReminderPermission = false;
         this.canManageInvoiceReminders = false;
         this.cdr.markForCheck();
       }
@@ -1644,6 +1662,9 @@ export class OrganizationSettings implements OnInit {
   }
 
   loadInvoiceReminderSettings(): void {
+    if (!this.canManageInvoiceReminders) {
+      return;
+    }
     this.isLoadingInvoiceReminders = true;
     this.invoiceReminderService.getSettings().subscribe({
       next: (res: Config) => {
@@ -1657,14 +1678,20 @@ export class OrganizationSettings implements OnInit {
         }
         this.cdr.markForCheck();
       },
-      error: () => {
+      error: (err) => {
         this.isLoadingInvoiceReminders = false;
+        if (err?.status === 403) {
+          this.canManageInvoiceReminders = false;
+        }
         this.cdr.markForCheck();
       }
     });
   }
 
   loadReminderCustomerContacts(): void {
+    if (!this.canManageInvoiceReminders) {
+      return;
+    }
     this.isLoadingReminderContacts = true;
     this.invoiceReminderService.getCustomerContacts().subscribe({
       next: (res: Config) => {
@@ -1676,9 +1703,12 @@ export class OrganizationSettings implements OnInit {
         }
         this.cdr.markForCheck();
       },
-      error: () => {
+      error: (err) => {
         this.isLoadingReminderContacts = false;
         this.reminderCustomerContacts = [];
+        if (err?.status === 403) {
+          this.canManageInvoiceReminders = false;
+        }
         this.cdr.markForCheck();
       }
     });
@@ -1691,7 +1721,98 @@ export class OrganizationSettings implements OnInit {
     );
   }
 
+  onInvoiceRemindersToggleClick(event?: Event): void {
+    event?.preventDefault();
+    event?.stopPropagation();
+
+    if (!this.canManageInvoiceReminders || this.isSavingInvoiceReminders) {
+      return;
+    }
+
+    if (this.invoiceRemindersEnabled) {
+      this.confirmDisableInvoiceReminders(false);
+    } else {
+      this.invoiceRemindersEnabled = true;
+      this.cdr.markForCheck();
+      this.saveInvoiceReminderSettings();
+    }
+  }
+
+  confirmDisableInvoiceReminders(checked: boolean): void {
+    if (!this.canManageInvoiceReminders || this.isSavingInvoiceReminders) {
+      this.invoiceRemindersEnabled = this.originalInvoiceRemindersEnabled;
+      this.cdr.markForCheck();
+      return;
+    }
+
+    if (checked) {
+      this.invoiceRemindersEnabled = true;
+      this.cdr.markForCheck();
+      return;
+    }
+
+    // Keep state firmly enabled while the confirmation dialog is open
+    this.invoiceRemindersEnabled = true;
+    this.cdr.markForCheck();
+
+    const days = Number(this.invoiceReminderDaysBefore ?? 3);
+    const scheduleLabel =
+      days === 0
+        ? 'on the invoice due date'
+        : `${days} ${days === 1 ? 'day' : 'days'} before the invoice due date`;
+
+    const data: DialogData = {
+      subtitle: 'Automated Billing Reminders',
+      title: 'Turn Off Invoice Reminders?',
+      messages: [
+        'Turning off invoice reminders will <strong>stop all automated due-date reminder emails and Merra in-app notifications</strong> for your organization\'s outstanding customer invoices.',
+        'Customers with unpaid authorised or submitted invoices will no longer be reminded automatically before their due date unless you follow up manually.'
+      ],
+      highlights: [
+        `Your configured reminder schedule (${scheduleLabel}) and individual customer contact exclusions will remain saved.`,
+        'You can re-enable automated invoice reminders at any time from Organization Settings.'
+      ],
+      footnote: this.originalInvoiceRemindersEnabled
+        ? 'Proceeding will immediately turn off automated invoice reminders for your organization.'
+        : 'Click "Save Reminder Settings" whenever you want to update your organization\'s reminder preferences.',
+      icon: 'warning',
+      isHtml: true,
+      confirmLabel: 'Turn Off Reminders',
+      cancelLabel: 'Keep Enabled',
+      confirmColor: 'warn'
+    };
+
+    const ref = this.dialogService.open(Dialog, {
+      data,
+      header: 'Turn Off Invoice Reminders?',
+      width: '480px',
+      modal: true,
+      dismissableMask: true
+    });
+
+    ref?.onClose.subscribe((confirmed: boolean) => {
+      if (confirmed === true && this.canManageInvoiceReminders) {
+        this.invoiceRemindersEnabled = false;
+        this.cdr.markForCheck();
+        if (this.originalInvoiceRemindersEnabled) {
+          this.saveInvoiceReminderSettings();
+        }
+      } else {
+        this.invoiceRemindersEnabled = true;
+        this.cdr.markForCheck();
+      }
+    });
+  }
+
   saveInvoiceReminderSettings(): void {
+    if (!this.canManageInvoiceReminders) {
+      this.messageService.add({
+        severity: 'error',
+        summary: 'Access Denied',
+        detail: 'Only organization Administrators and Standard members can modify invoice reminder settings.',
+      });
+      return;
+    }
     const days = Math.max(0, Math.min(365, Number(this.invoiceReminderDaysBefore ?? 3)));
     this.invoiceReminderDaysBefore = days;
     this.isSavingInvoiceReminders = true;
@@ -1721,6 +1842,10 @@ export class OrganizationSettings implements OnInit {
         },
         error: (err) => {
           this.isSavingInvoiceReminders = false;
+          this.invoiceRemindersEnabled = this.originalInvoiceRemindersEnabled;
+          if (err?.status === 403) {
+            this.canManageInvoiceReminders = false;
+          }
           this.messageService.add({
             severity: 'error',
             summary: 'Update Failed',
@@ -1732,6 +1857,11 @@ export class OrganizationSettings implements OnInit {
   }
 
   toggleCustomerReminderExclusion(contact: InvoiceReminderContactResponse, excluded: boolean): void {
+    if (!this.canManageInvoiceReminders) {
+      contact.excludeFromInvoiceReminders = !excluded;
+      this.cdr.markForCheck();
+      return;
+    }
     this.togglingContactIds[contact.contactId] = true;
     this.invoiceReminderService.setContactExclusion(contact.contactId, excluded).subscribe({
       next: (res: Config) => {

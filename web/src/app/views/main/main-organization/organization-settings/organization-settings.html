@@ -1116,7 +1116,13 @@
   <!-- ======================================================== -->
   @if (activeCategory() === 'invoice-reminders') {
     <div class="category-pane">
-      @if (!canManageInvoiceReminders) {
+      @if (isCheckingReminderPermission) {
+        <div class="settings-card">
+          <div class="settings-card-body">
+            <p-skeleton width="100%" height="6rem"></p-skeleton>
+          </div>
+        </div>
+      } @else if (!canManageInvoiceReminders) {
         <div class="settings-card">
           <div class="settings-card-body">
             <div class="empty-state-block">
@@ -1152,7 +1158,12 @@
             } @else {
               <div class="status-toggle-card">
                 <p-toggleswitch
-                  [(ngModel)]="invoiceRemindersEnabled"
+                  [ngModel]="invoiceRemindersEnabled"
+                  [readonly]="true"
+                  [disabled]="!canManageInvoiceReminders || isSavingInvoiceReminders"
+                  (click)="onInvoiceRemindersToggleClick($event)"
+                  (keydown.space)="$event.preventDefault(); onInvoiceRemindersToggleClick($event)"
+                  (keydown.enter)="$event.preventDefault(); onInvoiceRemindersToggleClick($event)"
                   ariaLabel="Enable invoice reminders">
                 </p-toggleswitch>
                 <div class="status-toggle-info">
@@ -1180,7 +1191,7 @@
                     min="0"
                     max="365"
                     [(ngModel)]="invoiceReminderDaysBefore"
-                    [disabled]="!invoiceRemindersEnabled"
+                    [disabled]="!canManageInvoiceReminders || !invoiceRemindersEnabled || isSavingInvoiceReminders"
                     class="full-width" />
                   <small class="field-hint">
                     Default is 3 days. Customers are reminded {{ invoiceReminderDaysBefore }} day(s) before the invoice due date (0 = on due date).
@@ -1193,7 +1204,7 @@
                   label="Save Reminder Settings"
                   icon="pi pi-check"
                   [size]="'small'"
-                  [disabled]="isSavingInvoiceReminders || !hasInvoiceReminderSettingsChanged()"
+                  [disabled]="!canManageInvoiceReminders || isSavingInvoiceReminders || !hasInvoiceReminderSettingsChanged()"
                   [loading]="isSavingInvoiceReminders"
                   (click)="saveInvoiceReminderSettings()">
                 </p-button>
@@ -1263,7 +1274,7 @@
                       </span>
                       <p-toggleswitch
                         [ngModel]="contact.excludeFromInvoiceReminders"
-                        [disabled]="!!togglingContactIds[contact.contactId]"
+                        [disabled]="!canManageInvoiceReminders || !!togglingContactIds[contact.contactId]"
                         (ngModelChange)="toggleCustomerReminderExclusion(contact, $event)"
                         [ariaLabel]="'Exclude ' + contact.name + ' from invoice reminders'">
                       </p-toggleswitch>
