@@ -30,7 +30,8 @@ public interface ContactMapper {
 			@Mapping(target = "isTenant", source = "isTenant"),
 			@Mapping(target = "counterPartyId", source = "counterPartyId"),
 			@Mapping(target = "counterPartyName", source = "counterPartyName"),
-			@Mapping(target = "counterpartyKey", source = "counterpartyKey")
+			@Mapping(target = "counterpartyKey", source = "counterpartyKey"),
+			@Mapping(target = "excludeFromInvoiceReminders", source = "excludeFromInvoiceReminders")
 	})
 	ContactsByOrganizationResponse toContactsByOrganizationSelections(ContactsByOrganizationSelection contact);
 
@@ -60,6 +61,7 @@ public interface ContactMapper {
 				counterPartyId,
 				counterPartyName,
 				c.getCounterpartyKey(),
+				c.getExcludeFromInvoiceReminders(),
 				c.getCreatedAt(),
 				c.getUpdatedAt()
 		);

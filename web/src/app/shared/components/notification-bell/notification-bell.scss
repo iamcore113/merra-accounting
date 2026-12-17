@@ -1,0 +1,295 @@
+.notification-bell-wrapper {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+
+  .bell-trigger-btn {
+    position: relative;
+    width: 34px;
+    height: 34px;
+    border-radius: 4px;
+    border: 1px solid #e2e8f0;
+    background: #ffffff;
+    color: #475569;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    transition: all 0.18s ease;
+
+    &:hover {
+      background-color: #f4f8f1;
+      border-color: #689D4B;
+      color: #689D4B;
+    }
+
+    &.active {
+      background-color: #689D4B;
+      border-color: #689D4B;
+      color: #ffffff;
+    }
+
+    .unread-badge {
+      position: absolute;
+      top: -6px;
+      right: -6px;
+      min-width: 18px;
+      height: 18px;
+      padding: 0 4px;
+      border-radius: 999px;
+      background-color: #ef4444;
+      color: #ffffff;
+      font-size: 0.65rem;
+      font-weight: 700;
+      line-height: 18px;
+      text-align: center;
+      border: 2px solid #ffffff;
+      box-sizing: border-box;
+    }
+  }
+
+  .notification-popover {
+    position: absolute;
+    top: calc(100% + 0.5rem);
+    right: 0;
+    width: 380px;
+    max-width: calc(100vw - 1.5rem);
+    background: #ffffff;
+    border: 1px solid #e2e8f0;
+    border-radius: 6px;
+    box-shadow: 0 12px 30px -6px rgba(15, 23, 42, 0.14);
+    z-index: 1100;
+    overflow: hidden;
+    text-align: left;
+
+    .popover-header {
+      padding: 0.75rem 0.9rem;
+      background: #f8fafc;
+      border-bottom: 1px solid #e2e8f0;
+      display: flex;
+      flex-direction: column;
+      gap: 0.4rem;
+
+      .popover-title-row {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+
+        .popover-title {
+          font-size: 0.875rem;
+          font-weight: 700;
+          color: #0f172a;
+        }
+
+        .unread-pill {
+          font-size: 0.7rem;
+          font-weight: 600;
+          color: #2e7d32;
+          background: #f4f8f1;
+          border: 1px solid #cde2bf;
+          padding: 0.1rem 0.45rem;
+          border-radius: 999px;
+        }
+      }
+
+      .popover-actions {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 0.5rem;
+
+        .header-action-link {
+          background: none;
+          border: none;
+          padding: 0;
+          font-size: 0.72rem;
+          font-weight: 600;
+          color: #64748b;
+          cursor: pointer;
+
+          &:hover,
+          &.active {
+            color: #689D4B;
+            text-decoration: underline;
+          }
+        }
+      }
+    }
+
+    .scope-tabs {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      border-bottom: 1px solid #e2e8f0;
+      background: #ffffff;
+
+      .scope-tab {
+        padding: 0.5rem;
+        border: none;
+        background: transparent;
+        font-size: 0.75rem;
+        font-weight: 600;
+        color: #64748b;
+        cursor: pointer;
+        border-bottom: 2px solid transparent;
+        transition: all 0.15s ease;
+
+        &:hover {
+          color: #0f172a;
+          background: #f8fafc;
+        }
+
+        &.active {
+          color: #689D4B;
+          border-bottom-color: #689D4B;
+          background: #f4f8f1;
+        }
+      }
+    }
+
+    .notification-list {
+      max-height: 360px;
+      overflow-y: auto;
+
+      .empty-state {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 0.45rem;
+        padding: 2rem 1rem;
+        color: #64748b;
+        font-size: 0.8125rem;
+
+        i {
+          font-size: 1.5rem;
+          color: #94a3b8;
+        }
+      }
+
+      .notification-item {
+        display: flex;
+        align-items: flex-start;
+        gap: 0.7rem;
+        padding: 0.75rem 0.9rem;
+        border-bottom: 1px solid #f1f5f9;
+        cursor: pointer;
+        transition: background-color 0.15s ease;
+
+        &:hover {
+          background-color: #f8fafc;
+        }
+
+        &.unread {
+          background-color: #f4f8f1;
+          border-left: 3px solid #689D4B;
+          padding-left: calc(0.9rem - 3px);
+        }
+
+        .item-icon {
+          width: 30px;
+          height: 30px;
+          border-radius: 6px;
+          background: #f1f5f9;
+          color: #689D4B;
+          display: flex;
+          align-items: center;
+          justify-content: center;
+          flex-shrink: 0;
+          font-size: 0.85rem;
+
+          &[data-type='ORGANIZATION_MEMBER_REMOVED'] {
+            background: #fef2f2;
+            color: #dc2626;
+          }
+
+          &[data-type='INVOICE_REMINDER'] {
+            background: #fffbeb;
+            color: #d97706;
+          }
+        }
+
+        .item-body {
+          flex: 1;
+          min-width: 0;
+
+          .item-top-row {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 0.4rem;
+            margin-bottom: 0.2rem;
+
+            .item-title {
+              font-size: 0.8rem;
+              font-weight: 700;
+              color: #0f172a;
+            }
+
+            .scope-tag {
+              font-size: 0.65rem;
+              font-weight: 600;
+              padding: 0.1rem 0.4rem;
+              border-radius: 4px;
+              background: #e2e8f0;
+              color: #334155;
+              flex-shrink: 0;
+
+              &.org-scope {
+                background: #e0f2fe;
+                color: #0369a1;
+              }
+            }
+          }
+
+          .item-message {
+            margin: 0 0 0.35rem 0;
+            font-size: 0.76rem;
+            color: #475569;
+            line-height: 1.4;
+          }
+
+          .item-footer-row {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+
+            .item-time {
+              font-size: 0.6875rem;
+              color: #94a3b8;
+            }
+
+            .item-controls {
+              display: flex;
+              align-items: center;
+              gap: 0.25rem;
+
+              .control-btn {
+                width: 22px;
+                height: 22px;
+                border: none;
+                border-radius: 4px;
+                background: transparent;
+                color: #64748b;
+                cursor: pointer;
+                display: inline-flex;
+                align-items: center;
+                justify-content: center;
+                font-size: 0.7rem;
+
+                &:hover {
+                  background: #e2e8f0;
+                  color: #0f172a;
+                }
+
+                &.dismiss-btn:hover {
+                  background: #fee2e2;
+                  color: #dc2626;
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

@@ -19,6 +19,8 @@ import { Dialog, DialogData } from '../../../../shared/components/dialog/dialog'
 import { OrganizationService } from '../../../../shared/services/organization-service';
 import { NetworkKeyService } from '../../../../shared/services/network-key-service';
 import { InvitationService } from '../../../../shared/services/invitation-service';
+import { InvoiceReminderService } from '../../../../shared/services/invoice-reminder-service';
+import { UserService } from '../../../../shared/services/user-service';
 import { UtilityService } from '../../../../shared/services/utility-service';
 import { LocalStorageService } from '../../../../shared/services/local-storage-service';
 import {
@@ -30,13 +32,15 @@ import {
   CurrentOrganizationResponseContact,
   CurrentOrganizationResponseFinancialYear,
   CurrentOrganizationResponseContactAddress,
-  CurrentOrganizationResponseExternalLink
+  CurrentOrganizationResponseExternalLink,
+  PrincipalDetailsResponse
 } from '../../../../shared/models/organization';
 import { NetworkKeyResponse } from '../../../../shared/models/network-key';
 import { InvitationResponse, ORGANIZATION_INVITATION_ROLES } from '../../../../shared/models/invitation';
+import { InvoiceReminderContactResponse, InvoiceReminderSettingsResponse } from '../../../../shared/models/invoice-reminders';
 import { Config } from '../../../../shared/models/api_response';
 
-export type SettingsCategory = 'details' | 'finances' | 'connected-sites' | 'network-keys';
+export type SettingsCategory = 'details' | 'finances' | 'connected-sites' | 'network-keys' | 'invoice-reminders';
 export type ExternalPlatformType = 'FACEBOOK' | 'X' | 'INSTAGRAM' | 'LINKEDIN';
 
 export interface ExternalLinkItem {
@@ -82,6 +86,8 @@ export class OrganizationSettings implements OnInit {
   public organizationService = inject(OrganizationService);
   private readonly networkKeyService = inject(NetworkKeyService);
   private readonly invitationService = inject(InvitationService);
+  private readonly invoiceReminderService = inject(InvoiceReminderService);
+  private readonly userService = inject(UserService);
   private readonly utilityService = inject(UtilityService);
   private readonly localStorage = inject(LocalStorageService);
   private readonly router = inject(Router);
@@ -281,16 +287,30 @@ export class OrganizationSettings implements OnInit {
 
   private monthAbbreviations = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
+  // Invoice Reminders state (accessible to ADMINISTRATOR and STANDARD)
+  currentUserOrgRole: string | null = null;
+  canManageInvoiceReminders = false;
+  isLoadingInvoiceReminders = false;
+  isSavingInvoiceReminders = false;
+  isLoadingReminderContacts = false;
+  togglingContactIds: Record<string, boolean> = {};
+  invoiceRemindersEnabled = true;
+  invoiceReminderDaysBefore = 3;
+  private originalInvoiceRemindersEnabled = true;
+  private originalInvoiceReminderDaysBefore = 3;
+  reminderCustomerContacts: InvoiceReminderContactResponse[] = [];
+  reminderContactSearch = '';
+
   ngOnInit(): void {
     // Check query params for active category
     const cat = (this.route.snapshot.queryParams['category'] || this.route.snapshot.queryParams['tab']) as SettingsCategory;
-    if (cat && ['details', 'finances', 'connected-sites', 'network-keys'].includes(cat)) {
+    if (cat && ['details', 'finances', 'connected-sites', 'network-keys', 'invoice-reminders'].includes(cat)) {
       this.activeCategory.set(cat);
     }
 
     this.route.queryParams.subscribe((params) => {
       const qCat = (params['category'] || params['tab']) as SettingsCategory;
-      if (qCat && ['details', 'finances', 'connected-sites', 'network-keys'].includes(qCat)) {
+      if (qCat && ['details', 'finances', 'connected-sites', 'network-keys', 'invoice-reminders'].includes(qCat)) {
         this.activeCategory.set(qCat);
       }
     });
@@ -336,6 +356,7 @@ export class OrganizationSettings implements OnInit {
           this.addresses = [...(this.currentOrganization.address?.addresses || [])];
           this.syncExternalLinksFromResponse(this.currentOrganization.externalLinks || []);
           this.isOrganizationActive = this.currentOrganization.status === 'ACTIVE_ACCOUNT';
+          this.loadCurrentUserRoleAndReminders(this.currentOrganization.organizationId);
 
           this.organizationForm.patchValue({
             organizationId: this.currentOrganization.organizationId,
@@ -1595,5 +1616,168 @@ export class OrganizationSettings implements OnInit {
 
   backToProfile(): void {
     this.router.navigate(['/main/organization']);
+  }
+
+  private loadCurrentUserRoleAndReminders(organizationId: string): void {
+    this.userService.getAuthenticatedUserDetails().subscribe({
+      next: (res: Config) => {
+        if (res.success && 'data' in res && res.data) {
+          const details = res.data as PrincipalDetailsResponse;
+          const match = details.organizationAffiliation?.organizations?.find(
+            (org) => org.organizationId === organizationId
+          );
+          const normalized = (match?.role || '').trim().toUpperCase().replace(/^ROLE_/, '');
+          this.currentUserOrgRole = normalized || null;
+          this.canManageInvoiceReminders = ['ADMINISTRATOR', 'CREATOR', 'ADVISOR', 'STANDARD'].includes(normalized);
+          if (this.canManageInvoiceReminders) {
+            this.loadInvoiceReminderSettings();
+            this.loadReminderCustomerContacts();
+          }
+        }
+        this.cdr.markForCheck();
+      },
+      error: () => {
+        this.canManageInvoiceReminders = false;
+        this.cdr.markForCheck();
+      }
+    });
+  }
+
+  loadInvoiceReminderSettings(): void {
+    this.isLoadingInvoiceReminders = true;
+    this.invoiceReminderService.getSettings().subscribe({
+      next: (res: Config) => {
+        this.isLoadingInvoiceReminders = false;
+        if (res.success && 'data' in res && res.data) {
+          const settings = res.data as InvoiceReminderSettingsResponse;
+          this.invoiceRemindersEnabled = !!settings.enabled;
+          this.invoiceReminderDaysBefore = settings.daysBeforeDue ?? 3;
+          this.originalInvoiceRemindersEnabled = this.invoiceRemindersEnabled;
+          this.originalInvoiceReminderDaysBefore = this.invoiceReminderDaysBefore;
+        }
+        this.cdr.markForCheck();
+      },
+      error: () => {
+        this.isLoadingInvoiceReminders = false;
+        this.cdr.markForCheck();
+      }
+    });
+  }
+
+  loadReminderCustomerContacts(): void {
+    this.isLoadingReminderContacts = true;
+    this.invoiceReminderService.getCustomerContacts().subscribe({
+      next: (res: Config) => {
+        this.isLoadingReminderContacts = false;
+        if (res.success && 'data' in res && Array.isArray(res.data)) {
+          this.reminderCustomerContacts = res.data as InvoiceReminderContactResponse[];
+        } else {
+          this.reminderCustomerContacts = [];
+        }
+        this.cdr.markForCheck();
+      },
+      error: () => {
+        this.isLoadingReminderContacts = false;
+        this.reminderCustomerContacts = [];
+        this.cdr.markForCheck();
+      }
+    });
+  }
+
+  hasInvoiceReminderSettingsChanged(): boolean {
+    return (
+      this.invoiceRemindersEnabled !== this.originalInvoiceRemindersEnabled ||
+      Number(this.invoiceReminderDaysBefore) !== Number(this.originalInvoiceReminderDaysBefore)
+    );
+  }
+
+  saveInvoiceReminderSettings(): void {
+    const days = Math.max(0, Math.min(365, Number(this.invoiceReminderDaysBefore ?? 3)));
+    this.invoiceReminderDaysBefore = days;
+    this.isSavingInvoiceReminders = true;
+    this.invoiceReminderService
+      .updateSettings({
+        enabled: this.invoiceRemindersEnabled,
+        daysBeforeDue: days,
+      })
+      .subscribe({
+        next: (res: Config) => {
+          this.isSavingInvoiceReminders = false;
+          if (res.success && 'data' in res && res.data) {
+            const updated = res.data as InvoiceReminderSettingsResponse;
+            this.invoiceRemindersEnabled = !!updated.enabled;
+            this.invoiceReminderDaysBefore = updated.daysBeforeDue;
+            this.originalInvoiceRemindersEnabled = this.invoiceRemindersEnabled;
+            this.originalInvoiceReminderDaysBefore = this.invoiceReminderDaysBefore;
+            this.messageService.add({
+              severity: 'success',
+              summary: 'Invoice Reminders Updated',
+              detail: updated.enabled
+                ? `Customer reminders enabled (${updated.daysBeforeDue} day(s) before due date).`
+                : 'Customer invoice reminders have been turned off.',
+            });
+          }
+          this.cdr.markForCheck();
+        },
+        error: (err) => {
+          this.isSavingInvoiceReminders = false;
+          this.messageService.add({
+            severity: 'error',
+            summary: 'Update Failed',
+            detail: err?.error?.message || 'Could not update invoice reminder settings.',
+          });
+          this.cdr.markForCheck();
+        }
+      });
+  }
+
+  toggleCustomerReminderExclusion(contact: InvoiceReminderContactResponse, excluded: boolean): void {
+    this.togglingContactIds[contact.contactId] = true;
+    this.invoiceReminderService.setContactExclusion(contact.contactId, excluded).subscribe({
+      next: (res: Config) => {
+        this.togglingContactIds[contact.contactId] = false;
+        if (res.success && 'data' in res && res.data) {
+          const updated = res.data as InvoiceReminderContactResponse;
+          this.reminderCustomerContacts = this.reminderCustomerContacts.map((c) =>
+            c.contactId === updated.contactId ? updated : c
+          );
+          this.messageService.add({
+            severity: 'success',
+            summary: excluded ? 'Customer Excluded' : 'Customer Included',
+            detail: excluded
+              ? `${contact.name} will no longer receive automated invoice reminders.`
+              : `${contact.name} will receive automated invoice reminders.`,
+          });
+        }
+        this.cdr.markForCheck();
+      },
+      error: (err) => {
+        this.togglingContactIds[contact.contactId] = false;
+        contact.excludeFromInvoiceReminders = !excluded;
+        this.messageService.add({
+          severity: 'error',
+          summary: 'Update Failed',
+          detail: err?.error?.message || 'Failed to update contact reminder preference.',
+        });
+        this.cdr.markForCheck();
+      }
+    });
+  }
+
+  get filteredReminderContacts(): InvoiceReminderContactResponse[] {
+    const q = this.reminderContactSearch.trim().toLowerCase();
+    if (!q) {
+      return this.reminderCustomerContacts;
+    }
+    return this.reminderCustomerContacts.filter(
+      (c) =>
+        c.name.toLowerCase().includes(q) ||
+        (c.emailAddress && c.emailAddress.toLowerCase().includes(q)) ||
+        (c.accountNumber && c.accountNumber.toLowerCase().includes(q))
+    );
+  }
+
+  get excludedReminderCount(): number {
+    return this.reminderCustomerContacts.filter((c) => c.excludeFromInvoiceReminders).length;
   }
 }

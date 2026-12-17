@@ -213,6 +213,15 @@
                 <label for="isSupplier" class="checkbox-label">Supplier</label>
               </div>
             </div>
+            @if (contactForm.get('isCustomer')?.value) {
+              <div class="checkbox-item" style="margin-top: 0.5rem;">
+                <p-checkbox
+                  inputId="excludeFromInvoiceReminders"
+                  formControlName="excludeFromInvoiceReminders"
+                  [binary]="true"></p-checkbox>
+                <label for="excludeFromInvoiceReminders" class="checkbox-label">Exclude from automated invoice reminders</label>
+              </div>
+            }
             @if (!contactForm.get('isCustomer')?.value && !contactForm.get('isSupplier')?.value && contactForm.touched) {
               <small class="field-error">Please select at least one relationship type</small>
             }

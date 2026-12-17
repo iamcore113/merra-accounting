@@ -5,11 +5,12 @@ import { TooltipModule } from 'primeng/tooltip';
 import { Router, RouterModule } from '@angular/router';
 import { OrganizationService } from '../../services/organization-service';
 import { LocalStorageService } from '../../services/local-storage-service';
+import { NotificationBellComponent } from '../notification-bell/notification-bell';
 
 @Component({
   selector: 'app-main-header',
   standalone: true,
-  imports: [CommonModule, RouterModule, ButtonModule, TooltipModule],
+  imports: [CommonModule, RouterModule, ButtonModule, TooltipModule, NotificationBellComponent],
   templateUrl: './main-header.html',
   styleUrl: './main-header.scss',
 })

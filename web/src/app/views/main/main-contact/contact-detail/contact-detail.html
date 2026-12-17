@@ -299,6 +299,20 @@
                   [size]="'small'"
                   styleClass="w-full"></p-select>
               </div>
+
+              @if (editForm.get('isCustomer')?.value) {
+                <div class="form-field-wrapper">
+                  <div class="checkbox-option">
+                    <p-checkbox
+                      formControlName="excludeFromInvoiceReminders"
+                      [binary]="true"
+                      inputId="edit-exclude-reminders"></p-checkbox>
+                    <label for="edit-exclude-reminders" class="checkbox-label">
+                      Exclude from automated invoice reminders
+                    </label>
+                  </div>
+                </div>
+              }
             } @else {
               <!-- View mode display -->
               <div class="info-row">
@@ -345,6 +359,18 @@
                     [rounded]="false"></p-tag>
                 </span>
               </div>
+
+              @if (contact.isCustomer) {
+                <div class="info-row">
+                  <span class="info-label">Invoice Reminders</span>
+                  <span class="info-value">
+                    <p-tag
+                      [value]="contact.excludeFromInvoiceReminders ? 'Excluded' : 'Included'"
+                      [severity]="contact.excludeFromInvoiceReminders ? 'warn' : 'success'"
+                      [rounded]="false"></p-tag>
+                  </span>
+                </div>
+              }
             }
           </div>
         </div>

@@ -15,3 +15,5 @@ export const ORGANIZATION_METADATA_URL: string = ORGANIZATION_METADATA
 export const AUTHENTICATED_USER_DETAILS: string = `${ORGANIZATION_USER_URL}details`
 export const AUTHENTICATED_USER_UPDATE_PROFILE: string = `${ORGANIZATION_USER_URL}update`
 export const AUTHENTICATED_USER_PROFILE_IMAGE: string = `${ORGANIZATION_USER_URL}profile-image`
+export const INVOICE_REMINDER_SETTINGS_URL: string = `${ORGANIZATION_URL}invoice-reminders/settings`
+export const INVOICE_REMINDER_CONTACTS_URL: string = `${ORGANIZATION_URL}invoice-reminders/contacts`

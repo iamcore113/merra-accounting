@@ -12,6 +12,7 @@ export interface ContactsByOrganizationResponse {
 	counterPartyId?: string | null;
 	counterPartyName?: string | null;
 	counterpartyKey?: string | null;
+	excludeFromInvoiceReminders?: boolean;
 }
 
 export type ContactsByOrganizationList = ContactsByOrganizationResponse[];
@@ -29,6 +30,7 @@ export interface CreateContactRequest {
 	contactStatus?: string;
 	isTenant?: boolean;
 	counterpartyKey?: string | null;
+	excludeFromInvoiceReminders?: boolean;
 }
 
 export interface ContactResponse {
@@ -57,6 +59,7 @@ export interface ContactDetailResponse {
 	counterPartyId?: string | null;
 	counterPartyName?: string | null;
 	counterpartyKey?: string | null;
+	excludeFromInvoiceReminders?: boolean;
 	createdAt?: string | null;
 	updatedAt?: string | null;
 }
@@ -74,4 +77,5 @@ export interface UpdateContactRequest {
 	contactStatus: string;
 	isTenant?: boolean;
 	counterpartyKey?: string | null;
+	excludeFromInvoiceReminders?: boolean;
 }

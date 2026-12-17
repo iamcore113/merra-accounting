@@ -27,6 +27,12 @@
   box-shadow: 0 4px 20px rgba(0, 0, 0, 0.05);
 }
 
+.select-org-topbar {
+  display: flex;
+  justify-content: flex-end;
+  margin-bottom: 0.5rem;
+}
+
 .select-org-header {
   display: flex;
   flex-direction: column;

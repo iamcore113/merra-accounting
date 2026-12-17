@@ -14,7 +14,8 @@ public record ContactsByOrganizationResponse(
 		Boolean isTenant,
 		UUID counterPartyId,
 		String counterPartyName,
-		String counterpartyKey
+		String counterpartyKey,
+		Boolean excludeFromInvoiceReminders
 ) {
 	public ContactsByOrganizationResponse {
 		organizationName = organizationName != null ? organizationName : "";
@@ -22,6 +23,7 @@ public record ContactsByOrganizationResponse(
 		isSupplier = Boolean.TRUE.equals(isSupplier);
 		isCustomer = Boolean.TRUE.equals(isCustomer);
 		isTenant = Boolean.TRUE.equals(isTenant);
+		excludeFromInvoiceReminders = Boolean.TRUE.equals(excludeFromInvoiceReminders);
 		status = (status != null && !status.isBlank()) ? status : "ACTIVE";
 	}
 }

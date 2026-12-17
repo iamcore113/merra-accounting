@@ -41,6 +41,7 @@ import org.merra.exception.EmailAlreadyEnabledException;
 import org.merra.multitenancy.UserWorkspaceManager;
 import org.merra.repositories.UserAccountRepository;
 import org.merra.security.OrganizationPrivilege;
+import org.merra.services.NotificationService;
 import org.merra.services.UserAccountService;
 import org.merra.utilities.RedisKeys;
 import org.merra.utilities.SecurityUtils;
@@ -110,6 +111,7 @@ public class AuthService {
   private final UserAccountService userAccountService;
   private final TokenBlacklistService tokenBlacklistService;
   private final UserWorkspaceManager userWorkspaceManager;
+  private final NotificationService notificationService;
 
   public AuthService(
       RedisTemplate<String, Object> redisTemplate,
@@ -122,7 +124,22 @@ public class AuthService {
       UserAccountService userAccountService,
       TokenBlacklistService tokenBlacklistService) {
     this(redisTemplate, mailSender, userDetailsService, jwtUtils, authenticationManager,
-        passwordEncoder, userAccountRepository, userAccountService, tokenBlacklistService, null);
+        passwordEncoder, userAccountRepository, userAccountService, tokenBlacklistService, null, null);
+  }
+
+  public AuthService(
+      RedisTemplate<String, Object> redisTemplate,
+      JavaMailSender mailSender,
+      UserDetailsService userDetailsService,
+      JwtUtils jwtUtils,
+      AuthenticationManager authenticationManager,
+      PasswordEncoder passwordEncoder,
+      UserAccountRepository userAccountRepository,
+      UserAccountService userAccountService,
+      TokenBlacklistService tokenBlacklistService,
+      UserWorkspaceManager userWorkspaceManager) {
+    this(redisTemplate, mailSender, userDetailsService, jwtUtils, authenticationManager,
+        passwordEncoder, userAccountRepository, userAccountService, tokenBlacklistService, userWorkspaceManager, null);
   }
 
   @Autowired
@@ -136,7 +153,8 @@ public class AuthService {
       UserAccountRepository userAccountRepository,
       UserAccountService userAccountService,
       TokenBlacklistService tokenBlacklistService,
-      @Autowired(required = false) UserWorkspaceManager userWorkspaceManager) {
+      @Autowired(required = false) UserWorkspaceManager userWorkspaceManager,
+      @Autowired(required = false) NotificationService notificationService) {
     this.redisTemplate = redisTemplate;
     this.mailSender = mailSender;
     this.userDetailsService = userDetailsService;
@@ -147,6 +165,7 @@ public class AuthService {
     this.userAccountService = userAccountService;
     this.tokenBlacklistService = tokenBlacklistService;
     this.userWorkspaceManager = userWorkspaceManager;
+    this.notificationService = notificationService;
   }
 
   public VisitorAccessToken generateVisitorAccessToken() {
@@ -300,6 +319,9 @@ public class AuthService {
         && !findAccount.getFirstName().isBlank()
         && findAccount.getLastName() != null
         && !findAccount.getLastName().isBlank();
+    if (isProfileComplete && notificationService != null) {
+      notificationService.notifyUserAccountSetupCompletedOnce(findAccount);
+    }
     boolean isPartOfOrganization = findAccount.isPartOfOrganization();
     boolean hasActiveWorkspace = userWorkspaceManager != null
         && getUserId != null
@@ -787,7 +809,10 @@ public class AuthService {
     user.setFirstName(req.firstName());
     user.setLastName(req.lastName());
     user.setProfileUrl(req.profile());
-    userRepository.save(user);
+    UserAccount saved = userRepository.save(user);
+    if (notificationService != null && saved.isEnabled()) {
+      notificationService.notifyUserAccountSetupCompletedOnce(saved);
+    }
 
   }
 

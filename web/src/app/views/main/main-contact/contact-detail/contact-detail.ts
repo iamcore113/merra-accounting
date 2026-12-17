@@ -98,6 +98,7 @@ export class ContactDetail implements OnInit {
       contactStatus: ['ACTIVE'],
       isTenant: [false],
       counterpartyKey: [''],
+      excludeFromInvoiceReminders: [false],
     });
 
     this.editForm.get('isCustomer')?.valueChanges.subscribe(() => {
@@ -153,6 +154,7 @@ export class ContactDetail implements OnInit {
       contactStatus: c.contactStatus || 'ACTIVE',
       isTenant: !!c.isTenant,
       counterpartyKey: c.counterpartyKey || '',
+      excludeFromInvoiceReminders: !!c.excludeFromInvoiceReminders,
     });
 
     if (c.counterPartyName || c.counterPartyId) {
@@ -376,6 +378,7 @@ export class ContactDetail implements OnInit {
       contactStatus: formValue.contactStatus || 'ACTIVE',
       isTenant,
       counterpartyKey,
+      excludeFromInvoiceReminders: isCustomer ? !!formValue.excludeFromInvoiceReminders : false,
     };
 
     this.contactService.updateContact(this.contactId, payload).subscribe({

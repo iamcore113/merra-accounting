@@ -87,6 +87,8 @@ public class OrganizationService {
 	private final OrganizationAffiliationMapper organizationAffiliationMapper;
 	private final RedisTemplate<String, Object> redisTemplate;
 	private final org.merra.multitenancy.TenantProvisioner tenantProvisioner;
+	private final NotificationService notificationService;
+	private final NotificationEmailService notificationEmailService;
 
 	public OrganizationService(
 			OrganizationRepository organizationRepository,
@@ -105,7 +107,28 @@ public class OrganizationService {
 		this(organizationRepository, userAccountService, organizationTypeRepository, addressTypeRepository,
 				organizationMembersRepository, userWorkspaceStateRepository, invoiceRepository, accountService,
 				countryRepository, userAccountRepository, organizationMapper, organizationAffiliationMapper,
-				redisTemplate, null);
+				redisTemplate, null, null, null);
+	}
+
+	public OrganizationService(
+			OrganizationRepository organizationRepository,
+			UserAccountService userAccountService,
+			OrganizationTypeRepository organizationTypeRepository,
+			AddressTypeRepository addressTypeRepository,
+			OrganizationMembersRepository organizationMembersRepository,
+			UserWorkspaceStateRepository userWorkspaceStateRepository,
+			InvoiceRepository invoiceRepository,
+			AccountService accountService,
+			CountryRepository countryRepository,
+			UserAccountRepository userAccountRepository,
+			OrganizationMapper organizationMapper,
+			OrganizationAffiliationMapper organizationAffiliationMapper,
+			RedisTemplate<String, Object> redisTemplate,
+			org.merra.multitenancy.TenantProvisioner tenantProvisioner) {
+		this(organizationRepository, userAccountService, organizationTypeRepository, addressTypeRepository,
+				organizationMembersRepository, userWorkspaceStateRepository, invoiceRepository, accountService,
+				countryRepository, userAccountRepository, organizationMapper, organizationAffiliationMapper,
+				redisTemplate, tenantProvisioner, null, null);
 	}
 
 	@org.springframework.beans.factory.annotation.Autowired
@@ -123,7 +146,9 @@ public class OrganizationService {
 			OrganizationMapper organizationMapper,
 			OrganizationAffiliationMapper organizationAffiliationMapper,
 			RedisTemplate<String, Object> redisTemplate,
-			@org.springframework.beans.factory.annotation.Autowired(required = false) org.merra.multitenancy.TenantProvisioner tenantProvisioner) {
+			@org.springframework.beans.factory.annotation.Autowired(required = false) org.merra.multitenancy.TenantProvisioner tenantProvisioner,
+			@org.springframework.beans.factory.annotation.Autowired(required = false) NotificationService notificationService,
+			@org.springframework.beans.factory.annotation.Autowired(required = false) NotificationEmailService notificationEmailService) {
 		this.redisTemplate = redisTemplate;
 		this.organizationRepository = organizationRepository;
 		this.organizationMembersRepository = organizationMembersRepository;
@@ -138,6 +163,8 @@ public class OrganizationService {
 		this.addressTypeRepository = addressTypeRepository;
 		this.userAccountRepository = userAccountRepository;
 		this.tenantProvisioner = tenantProvisioner;
+		this.notificationService = notificationService;
+		this.notificationEmailService = notificationEmailService;
 	}
 
 	/**
@@ -468,6 +495,11 @@ public class OrganizationService {
 			redisTemplate.delete(RedisKeys.getOrgMemberRoleKey(user.getUserId(), newOrganization.getId()));
 		} catch (Exception e) {
 			logger.warn("Failed to evict principal cache after creating organization: {}", e.getMessage());
+		}
+
+		// Emit one-time organization-created notification
+		if (notificationService != null) {
+			notificationService.notifyOrganizationCreatedOnce(newOrganization.getId(), newOrganization.getDisplayName());
 		}
 
 		// 13. Check if user full name is present and map the response DTO
@@ -843,6 +875,30 @@ public class OrganizationService {
 			evictMemberCaches(memberUser.getUserId(), currentOrg.getId());
 		}
 
+		if (newRole != currentRole) {
+			String oldRoleLabel = currentRole != null ? currentRole.getDisplayName()
+					: (member.getRole() != null ? member.getRole() : "Member");
+			String newRoleLabel = newRole.getDisplayName();
+			if (notificationService != null && memberUser != null) {
+				notificationService.notifyUserRoleChanged(
+						memberUser,
+						currentOrg.getId(),
+						currentOrg.getDisplayName(),
+						oldRoleLabel,
+						newRoleLabel);
+			}
+			String recipientEmail = memberUser != null && memberUser.getEmail() != null
+					? memberUser.getEmail()
+					: saved.getEmail();
+			if (notificationEmailService != null && recipientEmail != null && !recipientEmail.isBlank()) {
+				notificationEmailService.sendMemberRoleChangedEmail(
+						recipientEmail,
+						currentOrg.getDisplayName(),
+						oldRoleLabel,
+						newRoleLabel);
+			}
+		}
+
 		return getOrganizationMembers().stream()
 				.filter(m -> memberId.equals(m.id()))
 				.findFirst()
@@ -889,6 +945,9 @@ public class OrganizationService {
 		}
 
 		UserAccount memberUser = member.getUser();
+		String recipientEmail = memberUser != null && memberUser.getEmail() != null
+				? memberUser.getEmail()
+				: member.getEmail();
 		organizationMembersRepository.delete(member);
 		organizationMembersRepository.flush();
 
@@ -904,6 +963,17 @@ public class OrganizationService {
 							&& currentOrg.getId().equals(ws.getCurrentOrganization().getId()))
 					.ifPresent(ws -> userWorkspaceStateRepository.deleteByUserId(memberUser.getUserId()));
 			evictMemberCaches(memberUser.getUserId(), currentOrg.getId());
+
+			if (notificationService != null) {
+				notificationService.notifyUserRemovedFromOrganization(
+						memberUser,
+						currentOrg.getId(),
+						currentOrg.getDisplayName());
+			}
+		}
+
+		if (notificationEmailService != null && recipientEmail != null && !recipientEmail.isBlank()) {
+			notificationEmailService.sendMemberRemovedEmail(recipientEmail, currentOrg.getDisplayName());
 		}
 	}
 

@@ -16,6 +16,7 @@ import org.merra.repositories.UserAccountRepository;
 import org.merra.repositories.UserAccountSettingsRepository;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.validation.annotation.Validated;
@@ -30,14 +31,25 @@ public class UserAccountService {
 	private final UserMapper userMapper;
 	private final UserAccountRepository userRepository;
 	private final UserAccountSettingsRepository accountSettingsRepository;
+	private final NotificationService notificationService;
 
 	public UserAccountService(
 			UserMapper userMapper,
 			UserAccountRepository userRepository,
 			UserAccountSettingsRepository accountSettingsRepository) {
+		this(userMapper, userRepository, accountSettingsRepository, null);
+	}
+
+	@Autowired
+	public UserAccountService(
+			UserMapper userMapper,
+			UserAccountRepository userRepository,
+			UserAccountSettingsRepository accountSettingsRepository,
+			@Autowired(required = false) NotificationService notificationService) {
 		this.userMapper = userMapper;
 		this.userRepository = userRepository;
 		this.accountSettingsRepository = accountSettingsRepository;
+		this.notificationService = notificationService;
 	}
 
 	// TODO - createUserAccountSetting() must test this method.
@@ -106,9 +118,13 @@ public class UserAccountService {
 		user.setFirstName(req.firstName());
 		user.setLastName(req.lastName());
 		user.setCountry(req.country());
-		userRepository.save(user);
+		UserAccount savedUser = userRepository.save(user);
 
-		return userMapper.toUserPersonalInformationResponse(user);
+		if (notificationService != null && savedUser.isEnabled()) {
+			notificationService.notifyUserAccountSetupCompletedOnce(savedUser);
+		}
+
+		return userMapper.toUserPersonalInformationResponse(savedUser);
 	}
 
 	/**

@@ -12,7 +12,7 @@
   .settings-subtitle{margin:.25rem 0 0;font-size:.84rem;color:#64748b}
 }
 .settings-categories-nav{
-  display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:.75rem;margin-bottom:1.75rem;
+  display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:.75rem;margin-bottom:1.75rem;
   .category-nav-tab{
     display:flex;align-items:flex-start;gap:.75rem;padding:.75rem .85rem;background:#fff;border:1px solid #cbd5e1;
     border-radius:8px;cursor:pointer;text-align:left;transition:all .15s ease;
@@ -259,6 +259,28 @@
   .delete-icon{font-size:1.5rem;color:#ef4444;flex-shrink:0}
   .delete-main-text{margin:0 0 .25rem;font-size:.84rem;font-weight:700;color:#0f172a}
   .delete-sub-text{margin:0;font-size:.75rem;color:#64748b}
+}
+.reminder-days-row{margin-top:1rem}
+.reminder-search-bar{margin-bottom:.85rem}
+.reminder-contacts-list{
+  display:flex;flex-direction:column;gap:.55rem;
+  .reminder-contact-row{
+    display:flex;align-items:center;justify-content:space-between;gap:1rem;padding:.75rem .9rem;
+    border:1px solid #e2e8f0;border-radius:6px;background:#fff;
+    &.is-excluded{background:#fef2f2;border-color:#fecaca}
+    .reminder-contact-info{
+      display:flex;flex-direction:column;gap:.2rem;min-width:0;
+      .contact-title-line{display:flex;align-items:center;gap:.45rem;flex-wrap:wrap}
+      .contact-name{font-size:.84rem;font-weight:700;color:#0f172a}
+      .contact-acct-chip{font-size:.7rem;font-family:monospace;background:#f1f5f9;color:#475569;padding:.1rem .4rem;border-radius:4px}
+      .contact-network-chip{font-size:.68rem;font-weight:600;background:#f4f8f1;color:#2e7d32;border:1px solid #cde2bf;padding:.08rem .4rem;border-radius:4px}
+      .contact-email{font-size:.76rem;color:#64748b}
+    }
+    .reminder-contact-toggle{
+      display:flex;align-items:center;gap:.65rem;flex-shrink:0;
+      .exclusion-label{font-size:.75rem;font-weight:600;color:#475569}
+    }
+  }
 }
 @media (max-width:900px){.settings-categories-nav{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media (max-width:768px){.network-workflow-guide .steps-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}

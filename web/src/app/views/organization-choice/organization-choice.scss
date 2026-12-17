@@ -16,6 +16,12 @@
   box-shadow: 0 4px 20px rgba(0, 0, 0, 0.05);
 }
 
+.choice-topbar {
+  display: flex;
+  justify-content: flex-end;
+  margin-bottom: 0.75rem;
+}
+
 .choice-header {
   margin-bottom: 1.75rem;
 

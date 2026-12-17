@@ -16,6 +16,8 @@ public final class OrganizationPrivilege {
 	// Organization administration & settings
 	public static final String ORG_READ = "ORG_READ";
 	public static final String ORG_SETTINGS_WRITE = "ORG_SETTINGS_WRITE";
+	public static final String ORG_INVOICE_REMINDERS_READ = "ORG_INVOICE_REMINDERS_READ";
+	public static final String ORG_INVOICE_REMINDERS_MANAGE = "ORG_INVOICE_REMINDERS_MANAGE";
 	public static final String ORG_MEMBERS_MANAGE = "ORG_MEMBERS_MANAGE";
 	public static final String ORG_INVITATIONS_MANAGE = "ORG_INVITATIONS_MANAGE";
 	public static final String ORG_NETWORK_KEY_MANAGE = "ORG_NETWORK_KEY_MANAGE";

@@ -100,6 +100,9 @@ public class Contact extends TenantAuditableEntity {
 	@NotNull(message = "Customer status cannot be null")
 	private Boolean isCustomer = Boolean.FALSE;
 
+	@Column(name = "exclude_from_invoice_reminders", nullable = false)
+	private Boolean excludeFromInvoiceReminders = Boolean.FALSE;
+
 	// Only shown in GET response, not in POST/PUT
 	@JdbcTypeCode(SqlTypes.JSON_ARRAY)
 	@Column(name = "address", columnDefinition = "jsonb")
@@ -230,6 +233,14 @@ public class Contact extends TenantAuditableEntity {
 
 	public Boolean getIsCustomer() {
 		return isCustomer;
+	}
+
+	public Boolean getExcludeFromInvoiceReminders() {
+		return excludeFromInvoiceReminders;
+	}
+
+	public void setExcludeFromInvoiceReminders(Boolean excludeFromInvoiceReminders) {
+		this.excludeFromInvoiceReminders = Boolean.TRUE.equals(excludeFromInvoiceReminders) ? Boolean.TRUE : Boolean.FALSE;
 	}
 
 	public List<ContactAddressEmb> getAddress() {

@@ -17,7 +17,8 @@ public record NewContactrequest(
         String companyNumber,
         String contactStatus,
         Boolean isTenant,
-        String counterpartyKey) {
+        String counterpartyKey,
+        Boolean excludeFromInvoiceReminders) {
 
     @JsonCreator(mode = JsonCreator.Mode.PROPERTIES)
     public NewContactrequest(
@@ -32,7 +33,8 @@ public record NewContactrequest(
             @JsonProperty("companyNumber") String companyNumber,
             @JsonProperty("contactStatus") String contactStatus,
             @JsonProperty("isTenant") Boolean isTenant,
-            @JsonProperty("counterpartyKey") String counterpartyKey) {
+            @JsonProperty("counterpartyKey") String counterpartyKey,
+            @JsonProperty("excludeFromInvoiceReminders") Boolean excludeFromInvoiceReminders) {
         this.name = (name != null && !name.isBlank()) ? name.trim() : null;
         this.firstName = (firstName != null && !firstName.isBlank()) ? firstName.trim() : null;
         this.lastName = (lastName != null && !lastName.isBlank()) ? lastName.trim() : null;
@@ -45,5 +47,6 @@ public record NewContactrequest(
         this.contactStatus = (contactStatus != null && !contactStatus.isBlank()) ? contactStatus.trim() : "ACTIVE";
         this.isTenant = isTenant != null ? isTenant : Boolean.FALSE;
         this.counterpartyKey = (counterpartyKey != null && !counterpartyKey.isBlank()) ? counterpartyKey.trim() : null;
+        this.excludeFromInvoiceReminders = Boolean.TRUE.equals(excludeFromInvoiceReminders);
     }
 }

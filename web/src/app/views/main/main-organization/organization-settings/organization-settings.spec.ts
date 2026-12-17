@@ -10,6 +10,8 @@ import { OrganizationSettings } from './organization-settings';
 import { OrganizationService } from '../../../../shared/services/organization-service';
 import { NetworkKeyService } from '../../../../shared/services/network-key-service';
 import { InvitationService } from '../../../../shared/services/invitation-service';
+import { InvoiceReminderService } from '../../../../shared/services/invoice-reminder-service';
+import { UserService } from '../../../../shared/services/user-service';
 import { UtilityService } from '../../../../shared/services/utility-service';
 
 describe('OrganizationSettings', () => {
@@ -18,6 +20,8 @@ describe('OrganizationSettings', () => {
   let organizationServiceSpy: jasmine.SpyObj<OrganizationService>;
   let networkKeyServiceSpy: jasmine.SpyObj<NetworkKeyService>;
   let invitationServiceSpy: jasmine.SpyObj<InvitationService>;
+  let invoiceReminderServiceSpy: jasmine.SpyObj<InvoiceReminderService>;
+  let userServiceSpy: jasmine.SpyObj<UserService>;
   let utilityServiceSpy: jasmine.SpyObj<UtilityService>;
 
   const mockOrgResponse = {
@@ -104,6 +108,64 @@ describe('OrganizationSettings', () => {
       data: [{ countryName: 'United States', isoAlpha2Code: 'US', code: 'USD' }]
     }));
 
+    userServiceSpy = jasmine.createSpyObj('UserService', ['getAuthenticatedUserDetails']);
+    userServiceSpy.getAuthenticatedUserDetails.and.returnValue(of({
+      message: 'Success',
+      success: true,
+      response: 200,
+      data: {
+        id: 'user-1',
+        firstName: 'Alex',
+        lastName: 'Standard',
+        fullName: 'Alex Standard',
+        gender: 'male',
+        country: 'US',
+        email: 'alex@merra.com',
+        organizationAffiliation: {
+          count: 1,
+          organizations: [
+            { organizationId: 'org-test-uuid-settings', organizationName: 'Merra Core', role: 'STANDARD' }
+          ]
+        }
+      }
+    }));
+
+    invoiceReminderServiceSpy = jasmine.createSpyObj('InvoiceReminderService', [
+      'getSettings',
+      'updateSettings',
+      'getCustomerContacts',
+      'setContactExclusion',
+      'bulkSetContactExclusions'
+    ]);
+    invoiceReminderServiceSpy.getSettings.and.returnValue(of({
+      message: 'Success',
+      success: true,
+      response: 200,
+      data: {
+        organizationId: 'org-test-uuid-settings',
+        enabled: true,
+        daysBeforeDue: 3,
+        excludedCustomerCount: 0,
+        totalCustomerCount: 1
+      }
+    }));
+    invoiceReminderServiceSpy.getCustomerContacts.and.returnValue(of({
+      message: 'Success',
+      success: true,
+      response: 200,
+      data: [
+        {
+          contactId: 'cust-1',
+          name: 'Acme Buyer',
+          emailAddress: 'buyer@acme.com',
+          accountNumber: 'CUST-1001',
+          contactStatus: 'ACTIVE',
+          isTenant: false,
+          excludeFromInvoiceReminders: false
+        }
+      ]
+    }));
+
     await TestBed.configureTestingModule({
       imports: [OrganizationSettings],
       providers: [
@@ -115,6 +177,8 @@ describe('OrganizationSettings', () => {
         { provide: OrganizationService, useValue: organizationServiceSpy },
         { provide: NetworkKeyService, useValue: networkKeyServiceSpy },
         { provide: InvitationService, useValue: invitationServiceSpy },
+        { provide: InvoiceReminderService, useValue: invoiceReminderServiceSpy },
+        { provide: UserService, useValue: userServiceSpy },
         { provide: UtilityService, useValue: utilityServiceSpy }
       ]
     }).compileComponents();
@@ -140,6 +204,40 @@ describe('OrganizationSettings', () => {
 
     component.selectCategory('network-keys');
     expect(component.activeCategory()).toBe('network-keys');
+
+    component.selectCategory('invoice-reminders');
+    expect(component.activeCategory()).toBe('invoice-reminders');
+  });
+
+  it('should allow STANDARD members to view and update invoice reminders and contact exclusions', () => {
+    expect(component.canManageInvoiceReminders).toBeTrue();
+    expect(component.invoiceRemindersEnabled).toBeTrue();
+    expect(component.invoiceReminderDaysBefore).toBe(3);
+    expect(component.reminderCustomerContacts.length).toBe(1);
+
+    invoiceReminderServiceSpy.updateSettings.and.returnValue(of({
+      message: 'Updated',
+      success: true,
+      response: 200,
+      data: {
+        organizationId: 'org-test-uuid-settings',
+        enabled: false,
+        daysBeforeDue: 5,
+        excludedCustomerCount: 0,
+        totalCustomerCount: 1
+      }
+    }));
+
+    component.invoiceRemindersEnabled = false;
+    component.invoiceReminderDaysBefore = 5;
+    component.saveInvoiceReminderSettings();
+
+    expect(invoiceReminderServiceSpy.updateSettings).toHaveBeenCalledWith({
+      enabled: false,
+      daysBeforeDue: 5
+    });
+    expect(component.invoiceRemindersEnabled).toBeFalse();
+    expect(component.invoiceReminderDaysBefore).toBe(5);
   });
 
   it('should handle address dialog lifecycle', () => {

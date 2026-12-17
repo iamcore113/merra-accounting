@@ -30,7 +30,8 @@ public interface ContactRepository extends JpaRepository<Contact, UUID> {
 				c.isTenant AS isTenant,
 				cp.id AS counterPartyId,
 				cp.displayName AS counterPartyName,
-				c.counterpartyKey AS counterpartyKey
+				c.counterpartyKey AS counterpartyKey,
+				c.excludeFromInvoiceReminders AS excludeFromInvoiceReminders
 			FROM
 				Contact c
 			JOIN
@@ -59,4 +60,31 @@ public interface ContactRepository extends JpaRepository<Contact, UUID> {
 			  AND o.id = :organizationId
 			""")
 	Optional<Contact> findByIdAndOrganizationId(UUID contactId, UUID organizationId);
+
+	@Query("""
+			SELECT c
+			FROM Contact c
+			LEFT JOIN FETCH c.counterParty cp
+			WHERE c.organization.id = :organizationId
+			  AND c.isCustomer = true
+			ORDER BY LOWER(c.name) ASC
+			""")
+	List<Contact> findCustomerContactsByOrganizationId(@org.springframework.data.repository.query.Param("organizationId") UUID organizationId);
+
+	@Query("""
+			SELECT COUNT(c)
+			FROM Contact c
+			WHERE c.organization.id = :organizationId
+			  AND c.isCustomer = true
+			""")
+	long countCustomerContactsByOrganizationId(@org.springframework.data.repository.query.Param("organizationId") UUID organizationId);
+
+	@Query("""
+			SELECT COUNT(c)
+			FROM Contact c
+			WHERE c.organization.id = :organizationId
+			  AND c.isCustomer = true
+			  AND c.excludeFromInvoiceReminders = true
+			""")
+	long countExcludedCustomerContactsByOrganizationId(@org.springframework.data.repository.query.Param("organizationId") UUID organizationId);
 }

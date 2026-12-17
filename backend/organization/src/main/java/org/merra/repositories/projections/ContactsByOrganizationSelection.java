@@ -15,4 +15,5 @@ public interface ContactsByOrganizationSelection {
 	UUID getCounterPartyId();
 	String getCounterPartyName();
 	String getCounterpartyKey();
+	Boolean getExcludeFromInvoiceReminders();
 }

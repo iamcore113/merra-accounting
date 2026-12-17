@@ -67,6 +67,7 @@ export class NewContact implements OnInit {
       contactStatus: ['ACTIVE'],
       isTenant: [false],
       counterpartyKey: [''],
+      excludeFromInvoiceReminders: [false],
     });
 
     this.contactForm.get('isCustomer')?.valueChanges.subscribe(() => {

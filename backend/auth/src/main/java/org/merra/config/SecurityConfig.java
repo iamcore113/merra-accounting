@@ -128,6 +128,8 @@ public class SecurityConfig {
                         OrganizationPrivilege.ORG_NETWORK_KEY_MANAGE)
                 .role(OrganizationRole.STANDARD.toAuthority()).implies(
                         OrganizationRole.SALES_AND_PURCHASES.toAuthority(),
+                        OrganizationPrivilege.ORG_INVOICE_REMINDERS_READ,
+                        OrganizationPrivilege.ORG_INVOICE_REMINDERS_MANAGE,
                         OrganizationPrivilege.ACCOUNT_WRITE,
                         OrganizationPrivilege.CONTACT_WRITE,
                         OrganizationPrivilege.JOURNAL_WRITE)
@@ -224,7 +226,8 @@ public class SecurityConfig {
                                 "/api/metadata/**",
                                 "/api/account/user/**",
                                 "/api/organization/affiliations/**",
-                                "/api/business/organization/user/**")
+                                "/api/business/organization/user/**",
+                                "/api/notifications/**")
                         .hasRole("IDLE")
                         .requestMatchers(HttpMethod.POST,
                                 "/api/business/organization/new",

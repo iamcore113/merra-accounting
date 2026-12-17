@@ -98,6 +98,7 @@ public class ContactService {
 		}
 		contact.setIsSupplier(isSup);
 		contact.setIsCustomer(isCust);
+		contact.setExcludeFromInvoiceReminders(Boolean.TRUE.equals(request.excludeFromInvoiceReminders()));
 
 		String expectedPrefix = (isCust && isSup) ? "BOTH" : isSup ? "SUP" : "CUST";
 		String accNum = request.accountNumber();
@@ -118,6 +119,9 @@ public class ContactService {
 
 		contact.setTaxNumber(request.taxNumber());
 		contact.setCompanyNumber(request.companyNumber());
+		if (request.excludeFromInvoiceReminders() != null) {
+			contact.setExcludeFromInvoiceReminders(request.excludeFromInvoiceReminders());
+		}
 		if (request.contactStatus() != null && !request.contactStatus().isBlank()) {
 			contact.setContactStatus(request.contactStatus());
 		} else {
@@ -233,6 +237,7 @@ public class ContactService {
 		}
 		contact.setIsSupplier(isSup);
 		contact.setIsCustomer(isCust);
+		contact.setExcludeFromInvoiceReminders(Boolean.TRUE.equals(request.excludeFromInvoiceReminders()));
 
 		String expectedPrefix = (isCust && isSup) ? "BOTH" : isSup ? "SUP" : "CUST";
 		String accNum = request.accountNumber();
@@ -258,6 +263,9 @@ public class ContactService {
 
 		contact.setTaxNumber(request.taxNumber());
 		contact.setCompanyNumber(request.companyNumber());
+		if (request.excludeFromInvoiceReminders() != null) {
+			contact.setExcludeFromInvoiceReminders(request.excludeFromInvoiceReminders());
+		}
 		if (request.contactStatus() != null && !request.contactStatus().isBlank()) {
 			contact.setContactStatus(request.contactStatus());
 		}

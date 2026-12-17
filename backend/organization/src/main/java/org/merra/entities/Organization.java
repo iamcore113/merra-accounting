@@ -126,6 +126,12 @@ public class Organization {
 	@Column(name = "schema_name", unique = true, nullable = false, length = 63)
 	private String schemaName;
 
+	@Column(name = "invoice_reminders_enabled", nullable = false)
+	private Boolean invoiceRemindersEnabled = Boolean.TRUE;
+
+	@Column(name = "invoice_reminder_days_before", nullable = false)
+	private Integer invoiceReminderDaysBefore = 3;
+
 	@PrePersist
 	protected void onPrePersist() {
 		if (this.id == null) {
@@ -351,6 +357,22 @@ public class Organization {
 
 	public StatusEn getStatus() {
 		return status;
+	}
+
+	public Boolean getInvoiceRemindersEnabled() {
+		return invoiceRemindersEnabled;
+	}
+
+	public void setInvoiceRemindersEnabled(Boolean invoiceRemindersEnabled) {
+		this.invoiceRemindersEnabled = invoiceRemindersEnabled == null ? Boolean.TRUE : invoiceRemindersEnabled;
+	}
+
+	public Integer getInvoiceReminderDaysBefore() {
+		return invoiceReminderDaysBefore;
+	}
+
+	public void setInvoiceReminderDaysBefore(Integer invoiceReminderDaysBefore) {
+		this.invoiceReminderDaysBefore = invoiceReminderDaysBefore == null ? 3 : invoiceReminderDaysBefore;
 	}
 
 }
