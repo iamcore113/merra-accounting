@@ -10,7 +10,7 @@ import { IconFieldModule } from 'primeng/iconfield';
 import { InputIconModule } from 'primeng/inputicon';
 import { TooltipModule } from 'primeng/tooltip';
 import { SkeletonModule } from 'primeng/skeleton';
-import { DialogModule } from 'primeng/dialog';
+import { DrawerModule } from 'primeng/drawer';
 import { CheckboxModule } from 'primeng/checkbox';
 import { MessageService } from 'primeng/api';
 import { AccountService } from '../../../shared/services/account-service';
@@ -40,7 +40,7 @@ export type AccountStatusFilter = 'ALL' | 'ACTIVE' | 'ARCHIVED';
     InputIconModule,
     TooltipModule,
     SkeletonModule,
-    DialogModule,
+    DrawerModule,
     CheckboxModule,
   ],
   templateUrl: './main-accounts.html',
