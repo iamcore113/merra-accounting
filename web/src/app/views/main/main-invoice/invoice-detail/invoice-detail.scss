@@ -606,3 +606,69 @@
     font-size: 0.875rem;
   }
 }
+
+.detail-item-cell {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  flex-wrap: wrap;
+
+  .detail-item-code {
+    font-family: monospace;
+    font-size: 0.7rem;
+    font-weight: 700;
+    padding: 0.1rem 0.35rem;
+    border-radius: 3px;
+    background-color: #ecfdf5;
+    color: #047857;
+    border: 1px solid #a7f3d0;
+  }
+}
+
+td.desc-column-cell {
+  max-width: 240px;
+
+  .desc-truncate {
+    display: block;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+}
+
+.inline-cell-trigger {
+  display: flex;
+  align-items: center;
+  min-height: 34px;
+  min-width: 0;
+  width: 100%;
+  max-width: 100%;
+  overflow: hidden;
+  padding: 0.35rem 0.5rem;
+  border: 1px solid transparent;
+  border-radius: 4px;
+  cursor: pointer;
+  transition: background-color 0.15s ease, border-color 0.15s ease;
+
+  &.inline-cell-right {
+    justify-content: flex-end;
+  }
+
+  &:hover,
+  &:focus-visible {
+    background-color: #f8fafc;
+    border-color: #cbd5e1;
+    outline: none;
+  }
+
+  .cell-plain-text {
+    display: block;
+    min-width: 0;
+    width: 100%;
+    font-size: 0.8125rem;
+    color: #0f172a;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+}

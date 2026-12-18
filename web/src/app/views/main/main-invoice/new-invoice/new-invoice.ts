@@ -1,30 +1,39 @@
-import { Component, OnInit, ChangeDetectorRef } from '@angular/core';
+import { Component, OnInit, ChangeDetectorRef, ViewChild } from '@angular/core';
 import { CommonModule } from '@angular/common';
-import { Router } from '@angular/router';
+import { Router, RouterModule } from '@angular/router';
 import { AbstractControl, FormBuilder, FormGroup, FormsModule, ReactiveFormsModule, Validators } from '@angular/forms';
 import { ButtonModule } from 'primeng/button';
 import { DatePickerModule } from 'primeng/datepicker';
 import { InputTextModule } from 'primeng/inputtext';
-import { SelectModule } from 'primeng/select';
+import { Select, SelectModule } from 'primeng/select';
 import { TableModule } from 'primeng/table';
 import { SplitButtonModule } from 'primeng/splitbutton';
 import { DialogModule } from 'primeng/dialog';
 import { CheckboxModule } from 'primeng/checkbox';
+import { TooltipModule } from 'primeng/tooltip';
 import { MenuItem, MessageService } from 'primeng/api';
 import { InvoiceService } from '../../../../shared/services/invoice-service';
 import { ContactService } from '../../../../shared/services/contact-service';
 import { AccountService } from '../../../../shared/services/account-service';
+import { LineItemService } from '../../../../shared/services/line-item-service';
 import { CreateContactRequest } from '../../../../shared/models/contacts';
+import { CatalogLineItem } from '../../../../shared/models/line-item';
 import { InvoicePreviewData } from '../invoice-preview/invoice-preview';
 
 export interface InvoiceLineItem {
+  lineItemId: string | null;
   itemCode: string;
+  itemName: string;
   description: string;
   quantity: number;
   price: number;
   account: string;
   taxRate: number; // percentage, e.g. 15 or 0
   amount: number;  // calculated
+}
+
+export interface CatalogLineItemOption extends CatalogLineItem {
+  displayLabel: string;
 }
 
 export interface InvoiceContactOption {
@@ -44,6 +53,7 @@ export interface InvoiceContactOption {
   standalone: true,
   imports: [
     CommonModule,
+    RouterModule,
     ReactiveFormsModule,
     FormsModule,
     ButtonModule,
@@ -53,7 +63,8 @@ export interface InvoiceContactOption {
     TableModule,
     SplitButtonModule,
     DialogModule,
-    CheckboxModule
+    CheckboxModule,
+    TooltipModule
   ],
   templateUrl: './new-invoice.html',
   styleUrl: './new-invoice.scss',
@@ -108,6 +119,13 @@ export class NewInvoice implements OnInit {
     { value: 0, label: 'Tax Exempt (0%)' }
   ];
 
+  // Predefined catalog line items
+  catalogLineItems: CatalogLineItemOption[] = [];
+  isLoadingCatalogItems = false;
+  showNoLineItemsDialog = false;
+  activeItemRowIndex: number | null = null;
+  @ViewChild('activeSelect') activeSelect?: Select;
+
   // Table variables
   lineItems: InvoiceLineItem[] = [];
 
@@ -134,6 +152,7 @@ export class NewInvoice implements OnInit {
     private readonly invoiceService: InvoiceService,
     private readonly contactService: ContactService,
     private readonly accountService: AccountService,
+    private readonly lineItemService: LineItemService,
     private readonly router: Router,
     private readonly cdr: ChangeDetectorRef
   ) {}
@@ -329,6 +348,36 @@ export class NewInvoice implements OnInit {
     this.loadInvoiceMetadata();
     this.loadContacts();
     this.loadAccounts();
+    this.loadCatalogLineItems();
+  }
+
+  loadCatalogLineItems(): void {
+    this.isLoadingCatalogItems = true;
+    this.lineItemService.getAll().subscribe({
+      next: (res) => {
+        this.isLoadingCatalogItems = false;
+        if (res.success && Array.isArray(res.data)) {
+          this.catalogLineItems = res.data.map((item) => ({
+            ...item,
+            quantity: Number(item.quantity) || 1,
+            unitAmount: Number(item.unitAmount) || 0,
+            displayLabel: item.itemCode ? `${item.itemCode} — ${item.name}` : item.name,
+          }));
+          if (this.catalogLineItems.length === 0) {
+            this.showNoLineItemsDialog = true;
+          }
+        } else {
+          this.catalogLineItems = [];
+          this.showNoLineItemsDialog = true;
+        }
+        this.cdr.markForCheck();
+      },
+      error: () => {
+        this.isLoadingCatalogItems = false;
+        this.catalogLineItems = [];
+        this.cdr.markForCheck();
+      },
+    });
   }
 
   loadAccounts(): void {
@@ -683,7 +732,9 @@ export class NewInvoice implements OnInit {
     this.lineItems = [
       ...this.lineItems,
       {
+        lineItemId: null,
         itemCode: '',
+        itemName: '',
         description: '',
         quantity: 1,
         price: 0,
@@ -693,6 +744,94 @@ export class NewInvoice implements OnInit {
       }
     ];
     this.calculateTotals();
+  }
+
+  activateItemSelect(rowIndex: number, event?: Event): void {
+    event?.stopPropagation();
+    this.activeItemRowIndex = rowIndex;
+    this.cdr.detectChanges();
+    setTimeout(() => {
+      this.activeSelect?.show(true);
+    }, 0);
+  }
+
+  closeItemSelect(rowIndex: number): void {
+    if (this.activeItemRowIndex === rowIndex) {
+      this.activeItemRowIndex = null;
+      this.cdr.markForCheck();
+    }
+  }
+
+  getAccountLabel(code: string): string {
+    const found = this.accounts.find((a) => a.code === code);
+    return found ? found.name : code || '';
+  }
+
+  getTaxRateLabel(rate: number): string {
+    const found = this.taxRates.find((t) => t.value === rate);
+    return found ? found.label : `${rate ?? 0}%`;
+  }
+
+  goToLineItemSettings(event?: Event): void {
+    if (event) {
+      event.preventDefault();
+      event.stopPropagation();
+    }
+    this.activeItemRowIndex = null;
+    this.showNoLineItemsDialog = false;
+    this.router.navigate(['/main/invoice/line-items']);
+  }
+
+  closeNoLineItemsDialog(): void {
+    this.showNoLineItemsDialog = false;
+    this.cdr.markForCheck();
+  }
+
+  onCatalogItemSelect(row: InvoiceLineItem, selectedId: string | null): void {
+    if (!selectedId) {
+      row.lineItemId = null;
+      row.itemCode = '';
+      row.itemName = '';
+      row.description = '';
+      row.quantity = 1;
+      row.price = 0;
+      row.amount = 0;
+      this.activeItemRowIndex = null;
+      this.calculateTotals();
+      this.cdr.markForCheck();
+      return;
+    }
+
+    const chosen = this.catalogLineItems.find((li) => li.id === selectedId);
+    if (!chosen) {
+      return;
+    }
+
+    row.lineItemId = chosen.id;
+    row.itemCode = chosen.itemCode || '';
+    row.itemName = chosen.name;
+    row.description = chosen.description;
+    row.quantity = Math.max(1, Number(chosen.quantity) || 1);
+    row.price = Math.max(0, Number(chosen.unitAmount) || 0);
+
+    if (chosen.accountCode) {
+      if (!this.accounts.some((acc) => acc.code === chosen.accountCode)) {
+        this.accounts = [
+          ...this.accounts,
+          {
+            code: chosen.accountCode,
+            name: chosen.accountName
+              ? `${chosen.accountName} (${chosen.accountCode})`
+              : `${chosen.accountCode}`,
+          },
+        ];
+      }
+      row.account = chosen.accountCode;
+    }
+
+    this.activeItemRowIndex = null;
+    this.onItemChange(row);
+    this.cdr.markForCheck();
   }
 
   deleteLineItem(index: number): void {
@@ -830,6 +969,16 @@ export class NewInvoice implements OnInit {
       return;
     }
 
+    if (this.lineItems.some(item => !item.lineItemId)) {
+      this.messageService.add({
+        severity: 'error',
+        summary: 'Line Item Required',
+        detail: 'Please select a predefined item from the Item dropdown for every invoice row.',
+        life: 3500
+      });
+      return;
+    }
+
     const formatDate = (d: any): string => {
       if (!d) return '';
       const dateObj = d instanceof Date ? d : new Date(d);
@@ -851,7 +1000,8 @@ export class NewInvoice implements OnInit {
       reference: this.invoiceForm.get('reference')?.value?.trim() || '',
       invoiceNumber: invoiceNumberVal || null,
       lineItems: this.lineItems.map(item => ({
-        description: (item.description || item.itemCode || 'Invoice Item').trim(),
+        lineItemId: item.lineItemId,
+        description: (item.description || item.itemName || 'Invoice Item').trim(),
         quantity: Math.max(1, Number(item.quantity) || 1),
         unitAmount: Number(item.price) || 0,
         accountCode: item.account || '400',
@@ -925,7 +1075,7 @@ export class NewInvoice implements OnInit {
       reference: this.invoiceForm.get('reference')?.value || '',
       currencySymbol: '$',
       lineItems: this.lineItems.map(item => ({
-        item: item.itemCode || 'Service / Product',
+        item: item.itemName || item.itemCode || 'Service / Product',
         description: item.description || '',
         account: item.account || 'Sales (200)',
         quantity: item.quantity || 1,

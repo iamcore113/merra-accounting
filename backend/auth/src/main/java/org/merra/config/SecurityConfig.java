@@ -130,6 +130,7 @@ public class SecurityConfig {
                         OrganizationRole.SALES_AND_PURCHASES.toAuthority(),
                         OrganizationPrivilege.ORG_INVOICE_REMINDERS_READ,
                         OrganizationPrivilege.ORG_INVOICE_REMINDERS_MANAGE,
+                        OrganizationPrivilege.ORG_LINE_ITEMS_MANAGE,
                         OrganizationPrivilege.ACCOUNT_WRITE,
                         OrganizationPrivilege.CONTACT_WRITE,
                         OrganizationPrivilege.JOURNAL_WRITE)
@@ -158,6 +159,7 @@ public class SecurityConfig {
                 .role(OrganizationRole.VIEWER.toAuthority()).implies(
                         OrganizationPrivilege.ROLE_IDLE,
                         OrganizationPrivilege.ORG_READ,
+                        OrganizationPrivilege.ORG_LINE_ITEMS_READ,
                         OrganizationPrivilege.ACCOUNT_READ,
                         OrganizationPrivilege.CONTACT_READ,
                         OrganizationPrivilege.SALES_READ,

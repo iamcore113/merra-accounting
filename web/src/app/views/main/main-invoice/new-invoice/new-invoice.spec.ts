@@ -8,12 +8,14 @@ import { MessageService } from 'primeng/api';
 import { NewInvoice } from './new-invoice';
 import { ContactService } from '../../../../shared/services/contact-service';
 import { InvoiceService } from '../../../../shared/services/invoice-service';
+import { LineItemService } from '../../../../shared/services/line-item-service';
 
 describe('NewInvoice', () => {
   let component: NewInvoice;
   let fixture: ComponentFixture<NewInvoice>;
   let mockContactService: jasmine.SpyObj<ContactService>;
   let mockInvoiceService: jasmine.SpyObj<InvoiceService>;
+  let mockLineItemService: jasmine.SpyObj<LineItemService>;
 
   beforeEach(async () => {
     mockContactService = jasmine.createSpyObj('ContactService', [
@@ -26,6 +28,26 @@ describe('NewInvoice', () => {
       'checkInvoiceNumberExists',
       'createInvoice'
     ]);
+    mockLineItemService = jasmine.createSpyObj('LineItemService', ['getAll']);
+    mockLineItemService.getAll.and.returnValue(
+      of({
+        success: true,
+        message: 'Success',
+        response: 200,
+        data: [
+          {
+            id: 'cat-1',
+            itemCode: 'WEB-01',
+            name: 'Web Development',
+            description: 'Custom web engineering',
+            quantity: 2,
+            unitAmount: 120,
+            accountCode: '410',
+            accountName: 'Service Income'
+          }
+        ]
+      } as any)
+    );
 
     mockContactService.getAllContacts.and.returnValue(
       of({
@@ -79,7 +101,8 @@ describe('NewInvoice', () => {
         provideRouter([]),
         MessageService,
         { provide: ContactService, useValue: mockContactService },
-        { provide: InvoiceService, useValue: mockInvoiceService }
+        { provide: InvoiceService, useValue: mockInvoiceService },
+        { provide: LineItemService, useValue: mockLineItemService }
       ]
     }).compileComponents();
 
@@ -367,6 +390,98 @@ describe('NewInvoice', () => {
 
       const dueDateCtrl = component.invoiceForm.get('dueDate');
       expect(dueDateCtrl?.hasError('dueDateBeforeIssueDate')).toBeFalse();
+    });
+  });
+
+  describe('Predefined Line Items Selection & Overrides', () => {
+    it('should auto-populate description, quantity, price, and account and recalculate totals on item select', () => {
+      expect(component.catalogLineItems.length).toBe(1);
+      const row = component.lineItems[0];
+      expect(row.lineItemId).toBeNull();
+
+      component.onCatalogItemSelect(row, 'cat-1');
+
+      expect(row.lineItemId).toBe('cat-1');
+      expect(row.itemCode).toBe('WEB-01');
+      expect(row.itemName).toBe('Web Development');
+      expect(row.description).toBe('Custom web engineering');
+      expect(row.quantity).toBe(2);
+      expect(row.price).toBe(120);
+      expect(row.account).toBe('410');
+      expect(row.amount).toBe(240);
+      expect(component.subTotal).toBe(240);
+      expect(component.totalTax).toBe(36); // 15% exclusive
+      expect(component.grandTotal).toBe(276);
+    });
+
+    it('should allow overriding price after item selection and send lineItemId with overridden values on save', () => {
+      mockInvoiceService.createInvoice.and.returnValue(
+        of({ success: true, message: 'Created', response: 200 } as any)
+      );
+
+      component.invoiceForm.patchValue({
+        type: 'CUSTOMER_INVOICE',
+        contact: 'c-cust',
+        status: 'DRAFT',
+        lineAmountTypes: 'EXCLUSIVE'
+      });
+
+      const row = component.lineItems[0];
+      component.onCatalogItemSelect(row, 'cat-1');
+      row.price = 150; // user overrides default price 120 -> 150
+      component.onItemChange(row);
+
+      expect(row.amount).toBe(300);
+      expect(component.subTotal).toBe(300);
+
+      component.saveInvoice('DRAFT');
+
+      expect(mockInvoiceService.createInvoice).toHaveBeenCalledWith(
+        jasmine.objectContaining({
+          lineItems: [
+            jasmine.objectContaining({
+              lineItemId: 'cat-1',
+              description: 'Custom web engineering',
+              quantity: 2,
+              unitAmount: 150,
+              accountCode: '410'
+            })
+          ]
+        })
+      );
+    });
+
+    it('should block saving when an invoice row does not have a predefined item selected', () => {
+      component.invoiceForm.patchValue({
+        type: 'CUSTOMER_INVOICE',
+        contact: 'c-cust',
+        status: 'DRAFT'
+      });
+
+      // Row 0 still has lineItemId = null
+      component.saveInvoice('DRAFT');
+
+      expect(mockInvoiceService.createInvoice).not.toHaveBeenCalled();
+    });
+
+    it('should open the closeable no-line-items dialog when organization has no predefined line items', () => {
+      expect(component.showNoLineItemsDialog).toBeFalse();
+
+      mockLineItemService.getAll.and.returnValue(
+        of({
+          success: true,
+          message: 'Success',
+          response: 200,
+          data: []
+        } as any)
+      );
+
+      component.loadCatalogLineItems();
+
+      expect(component.showNoLineItemsDialog).toBeTrue();
+
+      component.closeNoLineItemsDialog();
+      expect(component.showNoLineItemsDialog).toBeFalse();
     });
   });
 });

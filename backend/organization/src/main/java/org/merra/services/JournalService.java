@@ -6,7 +6,6 @@ import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
-import java.util.Set;
 import java.util.UUID;
 
 import org.merra.dto.JournalResponse;
@@ -15,9 +14,9 @@ import org.merra.entities.Contact;
 import org.merra.entities.Invoice;
 import org.merra.entities.Journal;
 import org.merra.entities.JournalLine;
-import org.merra.entities.LineItem;
 import org.merra.entities.Organization;
 import org.merra.entities.embedded.AccountDetailEmb;
+import org.merra.entities.embedded.InvoiceLineItemEmb;
 import org.merra.entities.embedded.JournalTotalAmountEntryEmb;
 import org.merra.entities.embedded.LineItemByAccountCodeEmb;
 import org.merra.exceptions.OrganizationExceptions;
@@ -67,14 +66,14 @@ public class JournalService {
 	 */
 	@Transactional
 	public void entry(
-			@NotEmpty Set<LineItem> lineItems,
+			@NotEmpty List<InvoiceLineItemEmb> lineItems,
 			Organization org,
 			@NotNull Invoice findInvoiceById) {
 		if (findInvoiceById.getInvoiceId() != null && journalRepository.existsByInvoiceId(findInvoiceById.getInvoiceId())) {
 			return;
 		}
 
-		List<LineItemByAccountCodeEmb> lineItemsByAccountCode = LineItem.getLineItemByAccountCode(lineItems);
+		List<LineItemByAccountCodeEmb> lineItemsByAccountCode = InvoiceLineItemEmb.groupByAccountCode(lineItems);
 
 		Journal createJournal = new Journal();
 		createJournal.setOrganization(org);
@@ -147,7 +146,7 @@ public class JournalService {
 			BigDecimal netAccountAmount = BigDecimal.valueOf(sumLineAmount).setScale(2, RoundingMode.HALF_UP);
 
 			String lineDescription = lt.getLineItems().stream()
-					.map(LineItem::getDescription)
+					.map(InvoiceLineItemEmb::getDescription)
 					.filter(d -> d != null && !d.isBlank())
 					.distinct()
 					.reduce((a, b) -> a + "; " + b)

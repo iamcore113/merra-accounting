@@ -87,6 +87,11 @@ export const routes: Routes = [
         title: 'MERRA - New Invoice'
       },
       {
+        path: 'invoice/line-items',
+        loadComponent: () => import('./views/main/main-invoice/line-item-configurations/line-item-configurations').then(m => m.LineItemConfigurations),
+        title: 'MERRA - Line Item Configurations'
+      },
+      {
         path: 'invoice/preview',
         loadComponent: () => import('./views/main/main-invoice/invoice-preview/invoice-preview').then(m => m.InvoicePreview),
         title: 'MERRA - Invoice Preview'

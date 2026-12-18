@@ -197,13 +197,39 @@
       </div>
     </form>
 
+    <!-- Line Items Section Header & Empty Catalog Notice -->
+    <div class="line-items-toolbar">
+      <div class="toolbar-left">
+        <span class="toolbar-title">Line Items</span>
+        <span class="toolbar-hint">Select a predefined item to populate each invoice row</span>
+      </div>
+      <a routerLink="/main/invoice/line-items" class="line-item-settings-link">
+        <i class="pi pi-sliders-h"></i>
+        <span>Line Item Settings</span>
+      </a>
+    </div>
+
+    @if (!isLoadingCatalogItems && catalogLineItems.length === 0) {
+      <div class="empty-catalog-callout">
+        <div class="callout-text">
+          <i class="pi pi-info-circle"></i>
+          <span>
+            No predefined line items are configured for this organization yet. Configure predefined items first so you can select them below.
+          </span>
+        </div>
+        <a routerLink="/main/invoice/line-items">
+          <p-button label="Configure Line Items" icon="pi pi-sliders-h" [outlined]="true" [size]="'small'"></p-button>
+        </a>
+      </div>
+    }
+
     <!-- Table of line items -->
     <div class="table-container">
       <p-table [value]="lineItems" [size]="'small'" styleClass="p-datatable-sm line-items-table">
         <ng-template #header>
           <tr>
-            <th style="width: 18%">Item</th>
-            <th style="width: 28%">Description</th>
+            <th style="width: 20%">Item</th>
+            <th style="width: 26%">Description</th>
             <th style="width: 10%" class="text-right">Qty.</th>
             <th style="width: 12%" class="text-right">Price</th>
             <th style="width: 16%">Account</th>
@@ -213,27 +239,115 @@
           </tr>
         </ng-template>
         <ng-template #body let-element let-i="rowIndex">
-          <tr>
-            <td>
-              <input pInputText [pSize]="'small'" [(ngModel)]="element.itemCode" placeholder="Search item..." class="w-full" />
+          <tr [class.row-unselected]="!element.lineItemId">
+            <td class="item-column-cell">
+              @if (activeItemRowIndex === i) {
+                <p-select
+                  #activeSelect
+                  [options]="catalogLineItems"
+                  [(ngModel)]="element.lineItemId"
+                  (onChange)="onCatalogItemSelect(element, $event.value)"
+                  (onHide)="closeItemSelect(i)"
+                  optionLabel="displayLabel"
+                  optionValue="id"
+                  [filter]="true"
+                  filterBy="name,itemCode,description"
+                  [showClear]="true"
+                  placeholder="Search item..."
+                  [size]="'small'"
+                  styleClass="w-full"
+                  appendTo="body">
+                  <ng-template #item let-opt>
+                    <div class="catalog-select-option">
+                      <span class="opt-name">{{ opt.name }}</span>
+                      @if (opt.itemCode) {
+                        <span class="opt-code">{{ opt.itemCode }}</span>
+                      }
+                    </div>
+                  </ng-template>
+                  <ng-template #empty>
+                    <div style="display: flex; flex-direction: column; align-items: flex-start; gap: 0.45rem; padding: 0.25rem 0;">
+                      <span style="font-size: 0.8125rem; color: #64748b;">No line items found</span>
+                      <button
+                        type="button"
+                        (mousedown)="goToLineItemSettings($event)"
+                        (click)="goToLineItemSettings($event)"
+                        style="display: inline-flex; align-items: center; gap: 0.4rem; padding: 0.35rem 0.6rem; border: 1px dashed #689D4B; border-radius: 4px; background: #f0fdf4; color: #047857; font-size: 0.8125rem; font-weight: 600; cursor: pointer; width: 100%; justify-content: center;">
+                        <i class="pi pi-plus" style="font-size: 0.75rem;"></i>
+                        <span>Add line item</span>
+                      </button>
+                    </div>
+                  </ng-template>
+                  <ng-template #emptyfilter>
+                    <div style="display: flex; flex-direction: column; align-items: flex-start; gap: 0.45rem; padding: 0.25rem 0;">
+                      <span style="font-size: 0.8125rem; color: #64748b;">No matching line items</span>
+                      <button
+                        type="button"
+                        (mousedown)="goToLineItemSettings($event)"
+                        (click)="goToLineItemSettings($event)"
+                        style="display: inline-flex; align-items: center; gap: 0.4rem; padding: 0.35rem 0.6rem; border: 1px dashed #689D4B; border-radius: 4px; background: #f0fdf4; color: #047857; font-size: 0.8125rem; font-weight: 600; cursor: pointer; width: 100%; justify-content: center;">
+                        <i class="pi pi-plus" style="font-size: 0.75rem;"></i>
+                        <span>Add line item</span>
+                      </button>
+                    </div>
+                  </ng-template>
+                </p-select>
+              } @else {
+                <div
+                  class="inline-cell-trigger"
+                  [class.has-selection]="!!element.lineItemId"
+                  tabindex="0"
+                  role="button"
+                  (click)="activateItemSelect(i, $event)"
+                  (keydown.enter)="activateItemSelect(i, $event)"
+                  (keydown.space)="activateItemSelect(i, $event)">
+                  @if (element.lineItemId) {
+                    <div class="selected-item-display">
+                      @if (element.itemCode) {
+                        <span class="selected-item-code">{{ element.itemCode }}</span>
+                      }
+                      <span class="selected-item-name">{{ element.itemName }}</span>
+                    </div>
+                  }
+                </div>
+              }
+            </td>
+            <td class="desc-column-cell">
+              @if (element.lineItemId) {
+                <div
+                  class="static-cell-value"
+                  [pTooltip]="element.description"
+                  tooltipPosition="top"
+                  [showDelay]="150"
+                  tooltipStyleClass="desc-hover-popover">
+                  <span class="cell-plain-text">{{ element.description }}</span>
+                </div>
+              }
+            </td>
+            <td class="text-right">
+              @if (element.lineItemId) {
+                <span class="cell-plain-text">{{ element.quantity }}</span>
+              }
+            </td>
+            <td class="text-right">
+              @if (element.lineItemId) {
+                <span class="cell-plain-text">{{ element.price | number:'1.2-2' }}</span>
+              }
             </td>
             <td>
-              <input pInputText [pSize]="'small'" [(ngModel)]="element.description" placeholder="Description..." class="w-full" />
+              @if (element.lineItemId) {
+                <span class="cell-plain-text">{{ getAccountLabel(element.account) }}</span>
+              }
             </td>
             <td>
-              <input pInputText [pSize]="'small'" type="number" [(ngModel)]="element.quantity" (ngModelChange)="onItemChange(element)" min="0" class="w-full text-right" />
-            </td>
-            <td>
-              <input pInputText [pSize]="'small'" type="number" [(ngModel)]="element.price" (ngModelChange)="onItemChange(element)" min="0" step="0.01" class="w-full text-right" />
-            </td>
-            <td>
-              <p-select [options]="accounts" [(ngModel)]="element.account" optionLabel="name" optionValue="code" [size]="'small'" styleClass="w-full" appendTo="body"></p-select>
-            </td>
-            <td>
-              <p-select [options]="taxRates" [(ngModel)]="element.taxRate" (ngModelChange)="onItemChange(element)" optionLabel="label" optionValue="value" [size]="'small'" styleClass="w-full" appendTo="body"></p-select>
+              @if (element.lineItemId) {
+                <span class="cell-plain-text">{{ getTaxRateLabel(element.taxRate) }}</span>
+              }
             </td>
             <td class="amount-cell text-right">
-              {{ element.amount | number:'1.2-2' }}
+              @if (element.lineItemId) {
+                {{ element.amount | number:'1.2-2' }}
+              }
             </td>
             <td class="text-center">
               <p-button icon="pi pi-trash" [rounded]="true" [text]="true" severity="danger" [size]="'small'" (click)="deleteLineItem(i)" title="Delete row"></p-button>
@@ -340,6 +454,43 @@
           [size]="'small'"
           [loading]="isSubmittingContact"
           (click)="saveNewContact()"></p-button>
+      </div>
+    </ng-template>
+  </p-dialog>
+
+  <!-- No Predefined Line Items Prompt Dialog -->
+  <p-dialog
+    header="No Predefined Line Items Found"
+    [(visible)]="showNoLineItemsDialog"
+    [modal]="true"
+    [closable]="true"
+    [dismissableMask]="true"
+    [draggable]="false"
+    [resizable]="false"
+    appendTo="body"
+    [style]="{ width: '460px', maxWidth: '95vw' }"
+    styleClass="no-line-items-dialog"
+    (onHide)="closeNoLineItemsDialog()">
+    <div class="no-items-dialog-body">
+      <div class="no-items-icon-wrap">
+        <i class="pi pi-box"></i>
+      </div>
+      <div class="no-items-copy">
+        <p class="no-items-title">Line items have not been set up yet</p>
+        <p class="no-items-desc">
+          Predefined line items for this organization have not been created yet. Create at least one line item in Line Item Settings so you can select and populate rows on this invoice.
+        </p>
+      </div>
+    </div>
+
+    <ng-template #footer>
+      <div class="dialog-footer-actions">
+        <p-button
+          label="Go to Line Item Settings"
+          icon="pi pi-sliders-h"
+          [size]="'small'"
+          (onClick)="goToLineItemSettings()">
+        </p-button>
       </div>
     </ng-template>
   </p-dialog>

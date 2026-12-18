@@ -35,8 +35,10 @@ export interface InvoiceListItem {
 }
 
 export interface InvoiceLineItemDetail {
-	id: string;
-	lineItemId: string;
+	id?: string;
+	lineItemId?: string | null;
+	itemCode?: string | null;
+	itemName?: string | null;
 	description: string;
 	quantity: number;
 	unitAmount: number;

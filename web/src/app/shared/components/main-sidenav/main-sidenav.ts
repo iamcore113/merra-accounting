@@ -14,6 +14,7 @@ export interface NavItem {
   route: string;
   icon: string;
   exact?: boolean;
+  children?: NavItem[];
 }
 
 @Component({
@@ -33,6 +34,9 @@ export class MainSidenav implements OnInit {
   @Input() isMobile = false;
   @Output() readonly isOpenChange = new EventEmitter<boolean>();
 
+  expandedMenus: Record<string, boolean> = {};
+  hoveredMenu: string | null = null;
+
   get isProfileUnverified(): boolean {
     return this.userService?.isAccountUnverified() ?? false;
   }
@@ -47,13 +51,53 @@ export class MainSidenav implements OnInit {
 
   protected readonly mainNavItems: NavItem[] = [
     { label: 'Dashboard', route: '/main', icon: 'pi pi-th-large', exact: true },
-    { label: 'Invoices', route: '/main/invoice', icon: 'pi pi-receipt', exact: false },
+    {
+      label: 'Invoices',
+      route: '/main/invoice',
+      icon: 'pi pi-receipt',
+      exact: false,
+      children: [
+        { label: 'All Invoices', route: '/main/invoice', icon: 'pi pi-file', exact: true },
+        { label: 'Line Items', route: '/main/invoice/line-items', icon: 'pi pi-sliders-h', exact: true },
+      ],
+    },
     { label: 'Contacts', route: '/main/contacts', icon: 'pi pi-users', exact: false },
     { label: 'Chart of Accounts', route: '/main/accounts', icon: 'pi pi-list', exact: false },
     { label: 'Journals', route: '/main/journals', icon: 'pi pi-book', exact: false },
     { label: 'Organization', route: '/main/organization', icon: 'pi pi-building', exact: false },
     { label: 'Profile', route: '/main/profile', icon: 'pi pi-user', exact: false },
   ];
+
+  isMenuExpanded(label: string): boolean {
+    return !!this.expandedMenus[label] || this.hoveredMenu === label;
+  }
+
+  onMenuMouseEnter(item: NavItem): void {
+    if (item.children?.length && this.isOpen) {
+      this.hoveredMenu = item.label;
+    }
+  }
+
+  onMenuMouseLeave(item: NavItem): void {
+    if (this.hoveredMenu === item.label) {
+      this.hoveredMenu = null;
+    }
+  }
+
+  toggleSubMenu(label: string, event: Event): void {
+    event.preventDefault();
+    event.stopPropagation();
+    const currentlyOpen = !!this.expandedMenus[label];
+    this.expandedMenus[label] = !currentlyOpen;
+    if (currentlyOpen && this.hoveredMenu === label) {
+      this.hoveredMenu = null;
+    }
+  }
+
+  onSubItemClick(parentLabel: string): void {
+    this.expandedMenus[parentLabel] = false;
+    this.hoveredMenu = null;
+  }
 
   toggleSidenav(): void {
     this.isOpen = !this.isOpen;

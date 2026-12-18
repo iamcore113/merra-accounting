@@ -26,31 +26,64 @@
   <nav class="side-nav-body">
     <div class="nav-list">
       @for (item of mainNavItems; track item.label) {
-        <a
-          [routerLink]="item.route"
-          class="nav-item"
-          routerLinkActive="active-item"
-          [routerLinkActiveOptions]="{ exact: item.exact || false }"
-          [pTooltip]="!isOpen ? (item.route === '/main/profile' && isProfileUnverified ? item.label + ' (Account not activated)' : item.label) : ''"
-          tooltipPosition="right">
-          <span class="nav-icon-wrapper">
-            <i [ngClass]="item.icon"></i>
-            @if (item.route === '/main/profile' && isProfileUnverified) {
-              <span class="nav-icon-warning-dot" aria-hidden="true"></span>
-            }
-          </span>
-          @if (isOpen) {
-            <span class="nav-item-label">{{ item.label }}</span>
-            @if (item.route === '/main/profile' && isProfileUnverified) {
-              <span
-                class="nav-warning-badge"
-                pTooltip="Your user account is not activated yet"
-                tooltipPosition="right">
-                <i class="pi pi-exclamation-triangle"></i>
+        <div
+          class="nav-group"
+          (mouseenter)="onMenuMouseEnter(item)"
+          (mouseleave)="onMenuMouseLeave(item)">
+          <div class="nav-item-row">
+            <a
+              [routerLink]="item.route"
+              class="nav-item"
+              routerLinkActive="active-item"
+              [routerLinkActiveOptions]="{ exact: item.exact || false }"
+              [pTooltip]="!isOpen ? (item.route === '/main/profile' && isProfileUnverified ? item.label + ' (Account not activated)' : item.label) : ''"
+              tooltipPosition="right">
+              <span class="nav-icon-wrapper">
+                <i [ngClass]="item.icon"></i>
+                @if (item.route === '/main/profile' && isProfileUnverified) {
+                  <span class="nav-icon-warning-dot" aria-hidden="true"></span>
+                }
               </span>
-            }
+              @if (isOpen) {
+                <span class="nav-item-label">{{ item.label }}</span>
+                @if (item.route === '/main/profile' && isProfileUnverified) {
+                  <span
+                    class="nav-warning-badge"
+                    pTooltip="Your user account is not activated yet"
+                    tooltipPosition="right">
+                    <i class="pi pi-exclamation-triangle"></i>
+                  </span>
+                }
+                @if (item.children?.length) {
+                  <button
+                    type="button"
+                    class="submenu-toggle-btn"
+                    [attr.aria-expanded]="isMenuExpanded(item.label)"
+                    [attr.aria-label]="'Toggle ' + item.label + ' submenu'"
+                    (click)="toggleSubMenu(item.label, $event)">
+                    <i class="pi" [ngClass]="isMenuExpanded(item.label) ? 'pi-chevron-down' : 'pi-chevron-right'"></i>
+                  </button>
+                }
+              }
+            </a>
+          </div>
+
+          @if (isOpen && item.children?.length && isMenuExpanded(item.label)) {
+            <div class="nav-submenu">
+              @for (child of item.children; track child.label) {
+                <a
+                  [routerLink]="child.route"
+                  class="nav-subitem"
+                  routerLinkActive="active-subitem"
+                  [routerLinkActiveOptions]="{ exact: child.exact || false }"
+                  (click)="onSubItemClick(item.label)">
+                  <i [ngClass]="child.icon" class="subitem-icon"></i>
+                  <span class="subitem-label">{{ child.label }}</span>
+                </a>
+              }
+            </div>
           }
-        </a>
+        </div>
       }
     </div>
   </nav>

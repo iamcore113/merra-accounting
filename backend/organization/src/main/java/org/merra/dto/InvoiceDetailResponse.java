@@ -33,8 +33,9 @@ public record InvoiceDetailResponse(
 		List<LineItemDetail> lineItems) {
 
 	public record LineItemDetail(
-			UUID id,
-			String lineItemId,
+			UUID lineItemId,
+			String itemCode,
+			String itemName,
 			String description,
 			Double quantity,
 			Double unitAmount,

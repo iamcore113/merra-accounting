@@ -92,6 +92,16 @@ public class OrganizationAccessGuard {
 				"Only organization Administrators and Standard members can manage invoice reminder settings.");
 	}
 
+	public void checkLineItemsRead() {
+		requireAuthority(OrganizationPrivilege.ORG_LINE_ITEMS_READ,
+				"Insufficient privileges to view organization predefined line items.");
+	}
+
+	public void checkLineItemsManage() {
+		requireAuthority(OrganizationPrivilege.ORG_LINE_ITEMS_MANAGE,
+				"Only organization Administrators and Standard members can manage predefined line items.");
+	}
+
 	public boolean hasAuthority(String requiredAuthority) {
 		Authentication auth = SecurityContextHolder.getContext().getAuthentication();
 		if (auth == null || !auth.isAuthenticated()) {

@@ -9,3 +9,5 @@ export const GET_INVOICE_BY_ID_URL = (id: string): string => `${INVOICE_ENDPOINT
 export const UPDATE_INVOICE_URL = (id: string): string => `${INVOICE_ENDPOINT}${id}`;
 export const UPDATE_INVOICE_STATUS_URL = (id: string): string => `${INVOICE_ENDPOINT}${id}/status`;
 export const DELETE_INVOICE_URL = (id: string): string => `${INVOICE_ENDPOINT}${id}`;
+export const LINE_ITEMS_URL: string = `${INVOICE_ENDPOINT}line-items`;
+export const LINE_ITEM_BY_ID_URL = (id: string): string => `${INVOICE_ENDPOINT}line-items/${id}`;

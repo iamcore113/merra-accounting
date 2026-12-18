@@ -4,7 +4,9 @@ import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.LocalDate;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -21,6 +23,7 @@ import org.merra.entities.InvoiceType;
 import org.merra.entities.LineItem;
 import org.merra.entities.Organization;
 import org.merra.entities.embedded.InvoiceActionsEmb;
+import org.merra.entities.embedded.InvoiceLineItemEmb;
 import org.merra.exception.ResourceAlreadyExistsException;
 import org.merra.exceptions.OrganizationExceptions;
 import org.merra.repositories.AccountRepository;
@@ -29,6 +32,7 @@ import org.merra.repositories.InvoiceRepository;
 import org.merra.repositories.InvoiceStatusCodeRepository;
 import org.merra.repositories.InvoiceTypeRepository;
 import org.merra.repositories.LineAmountTypeRepository;
+import org.merra.repositories.LineItemRepository;
 import org.merra.repositories.TaxRateRepository;
 import org.merra.repositories.UserWorkspaceStateRepository;
 import org.merra.repositories.projections.AccountLookup;
@@ -65,6 +69,7 @@ public class InvoiceService {
 	private final RedisTemplate<String, Object> redisTemplate;
 	private final NetworkKeyService networkKeyService;
 	private final OrganizationAccessGuard organizationAccessGuard;
+	private final LineItemRepository lineItemRepository;
 
 	public InvoiceService(
 			InvoiceRepository invoiceRepository,
@@ -80,7 +85,25 @@ public class InvoiceService {
 			NetworkKeyService networkKeyService) {
 		this(invoiceRepository, contactRepository, userWorkspaceStateRepository, journalService, accountRepository,
 				taxRateRepository, invoiceTypeRepository, invoiceStatusCodeRepository, lineAmountTypeRepository,
-				redisTemplate, networkKeyService, null);
+				redisTemplate, networkKeyService, null, null);
+	}
+
+	public InvoiceService(
+			InvoiceRepository invoiceRepository,
+			ContactRepository contactRepository,
+			UserWorkspaceStateRepository userWorkspaceStateRepository,
+			JournalService journalService,
+			AccountRepository accountRepository,
+			TaxRateRepository taxRateRepository,
+			InvoiceTypeRepository invoiceTypeRepository,
+			InvoiceStatusCodeRepository invoiceStatusCodeRepository,
+			LineAmountTypeRepository lineAmountTypeRepository,
+			RedisTemplate<String, Object> redisTemplate,
+			NetworkKeyService networkKeyService,
+			OrganizationAccessGuard organizationAccessGuard) {
+		this(invoiceRepository, contactRepository, userWorkspaceStateRepository, journalService, accountRepository,
+				taxRateRepository, invoiceTypeRepository, invoiceStatusCodeRepository, lineAmountTypeRepository,
+				redisTemplate, networkKeyService, organizationAccessGuard, null);
 	}
 
 	@Autowired
@@ -96,7 +119,8 @@ public class InvoiceService {
 			LineAmountTypeRepository lineAmountTypeRepository,
 			RedisTemplate<String, Object> redisTemplate,
 			NetworkKeyService networkKeyService,
-			@Autowired(required = false) OrganizationAccessGuard organizationAccessGuard) {
+			@Autowired(required = false) OrganizationAccessGuard organizationAccessGuard,
+			@Autowired(required = false) LineItemRepository lineItemRepository) {
 		this.redisTemplate = redisTemplate;
 		this.userWorkspaceStateRepository = userWorkspaceStateRepository;
 		this.invoiceRepository = invoiceRepository;
@@ -109,6 +133,7 @@ public class InvoiceService {
 		this.lineAmountTypeRepository = lineAmountTypeRepository;
 		this.networkKeyService = networkKeyService;
 		this.organizationAccessGuard = organizationAccessGuard;
+		this.lineItemRepository = lineItemRepository;
 	}
 
 	/**
@@ -182,7 +207,7 @@ public class InvoiceService {
 
 		// Process and set line items with calculations and discounts
 		setLineItems(invoice, request.lineItems(), request.lineAmountType(), contactDefaultDiscount,
-				currentOrganization.getId());
+				currentOrganization.getId(), false);
 		// Calculate invoice totals, subtotals, and tax amounts
 		calculateInvoice(invoice);
 
@@ -302,46 +327,109 @@ public class InvoiceService {
 	 */
 	private Invoice setLineItems(
 			@NotNull Invoice invoice,
-			@NotNull Set<CreateInvoiceRequest.LineItems> lineItemsSet,
+			@NotNull List<CreateInvoiceRequest.LineItems> lineItemsList,
 			String lineAmountTypeRequest, // could be null or blank if not provided in the request
 			Integer customerDefaultDiscount,
-			@NotNull UUID organizationId) {
-		/**
-		 * Determine the line amount type (tax inclusive vs exclusive) for the invoice.
-		 * 
-		 * Priority order:
-		 * 1. Use the lineAmountTypeRequest parameter if provided (not blank)
-		 * 2. Default to "EXCLUSIVE" if not specified
-		 * 
-		 * This determines whether line item amounts include tax (INCLUSIVE) or exclude
-		 * tax (EXCLUSIVE).
-		 */
+			@NotNull UUID organizationId,
+			boolean isUpdate) {
 		final String getLineAmountType = (lineAmountTypeRequest != null && !lineAmountTypeRequest.isBlank())
 				? lineAmountTypeRequest
 				: InvoiceConstants.INVOICE_LINE_AMOUNT_TYPE_EXCLUSIVE;
 
-		// Apply the determined line amount type to the invoice
 		invoice.setLineAmountTypes(getLineAmountType);
 
-		Set<LineItem> lineItems = lineItemsSet
+		Map<UUID, InvoiceLineItemEmb> existingSnapshotsById = new HashMap<>();
+		boolean hasLegacySnapshotsWithoutId = false;
+		if (isUpdate && invoice.getLineItems() != null) {
+			for (InvoiceLineItemEmb prev : invoice.getLineItems()) {
+				if (prev != null && prev.getLineItemId() != null) {
+					existingSnapshotsById.putIfAbsent(prev.getLineItemId(), prev);
+				} else if (prev != null) {
+					hasLegacySnapshotsWithoutId = true;
+				}
+			}
+		}
+		final boolean allowLegacyNullLineItemId = isUpdate && hasLegacySnapshotsWithoutId;
+
+		List<InvoiceLineItemEmb> lineItems = lineItemsList
 				.stream()
 				.map(lineItem -> {
-					LineItem createLineItem = new LineItem();
-					createLineItem.setLineItemId(UUID.randomUUID().toString());
-					createLineItem.setInvoice(invoice);
+					UUID selectedLineItemId = lineItem.lineItemId();
+					LineItem catalogItem = null;
+					InvoiceLineItemEmb fallbackSnapshot = null;
 
-					/**
-					 * Resolve the tax type for the line item.
-					 * Priority:
-					 * 1) Use overrideTaxType when explicitly provided in the request.
-					 * 2) Otherwise, derive the tax type from the selected account code within
-					 * the current organization.
-					 * 3) If not found, default to "NONE".
-					 */
+					if (selectedLineItemId == null) {
+						if (!allowLegacyNullLineItemId) {
+							throw new IllegalArgumentException(
+									"A predefined line item must be selected for every invoice row.");
+						}
+					} else {
+						if (lineItemRepository != null) {
+							catalogItem = lineItemRepository
+									.findByIdAndOrganizationId(selectedLineItemId, organizationId)
+									.orElse(null);
+						}
+						if (catalogItem == null) {
+							if (isUpdate && existingSnapshotsById.containsKey(selectedLineItemId)) {
+								fallbackSnapshot = existingSnapshotsById.get(selectedLineItemId);
+							} else {
+								throw new EntityNotFoundException(OrganizationExceptions.NOT_FOUND_LINE_ITEM);
+							}
+						}
+					}
+
+					String itemCode = catalogItem != null
+							? catalogItem.getItemCode()
+							: (fallbackSnapshot != null ? fallbackSnapshot.getItemCode() : null);
+					String itemName = catalogItem != null
+							? catalogItem.getName()
+							: (fallbackSnapshot != null ? fallbackSnapshot.getItemName() : null);
+
+					String effectiveDescription = (lineItem.description() != null && !lineItem.description().isBlank())
+							? lineItem.description().trim()
+							: (catalogItem != null
+									? catalogItem.getDescription()
+									: (fallbackSnapshot != null ? fallbackSnapshot.getDescription() : null));
+					if (effectiveDescription == null || effectiveDescription.isBlank()) {
+						throw new IllegalArgumentException("description component cannot be null or blank.");
+					}
+
+					Double effectiveQuantity = lineItem.quantity() != null
+							? lineItem.quantity()
+							: (catalogItem != null && catalogItem.getQuantity() != null
+									? catalogItem.getQuantity().doubleValue()
+									: (fallbackSnapshot != null ? fallbackSnapshot.getQuantity() : null));
+					if (effectiveQuantity == null || effectiveQuantity < 1.0) {
+						throw new IllegalArgumentException("quantity component must be at least 1.0.");
+					}
+
+					Double effectiveUnitAmount = lineItem.unitAmount() != null
+							? lineItem.unitAmount()
+							: (catalogItem != null && catalogItem.getUnitAmount() != null
+									? catalogItem.getUnitAmount().doubleValue()
+									: (fallbackSnapshot != null ? fallbackSnapshot.getUnitAmount() : null));
+					if (effectiveUnitAmount == null || effectiveUnitAmount < 0.0) {
+						throw new IllegalArgumentException("unitAmount component cannot be null or negative.");
+					}
+
+					String effectiveAccountCode = (lineItem.accountCode() != null && !lineItem.accountCode().isBlank())
+							? lineItem.accountCode().trim()
+							: (catalogItem != null
+									? catalogItem.getAccountCode()
+									: (fallbackSnapshot != null ? fallbackSnapshot.getAccountCode() : null));
+					if (effectiveAccountCode == null || effectiveAccountCode.isBlank()) {
+						throw new IllegalArgumentException("accountCode component cannot be null or blank.");
+					}
+
+					InvoiceLineItemEmb createLineItem = new InvoiceLineItemEmb();
+					createLineItem.setLineItemId(selectedLineItemId);
+					createLineItem.setItemCode(itemCode);
+					createLineItem.setItemName(itemName != null ? itemName : effectiveDescription);
+
 					String taxType = null;
 					if (lineItem.overrideTaxType() == null || lineItem.overrideTaxType().isBlank()) {
 						Optional<AccountLookup> accountLookupOpt = accountRepository
-								.findAccountByCodeAndOrganization(lineItem.accountCode(), organizationId);
+								.findAccountByCodeAndOrganization(effectiveAccountCode, organizationId);
 						if (accountLookupOpt.isPresent() && accountLookupOpt.get().getTaxType() != null
 								&& !accountLookupOpt.get().getTaxType().isBlank()) {
 							taxType = accountLookupOpt.get().getTaxType();
@@ -352,28 +440,20 @@ public class InvoiceService {
 						taxType = lineItem.overrideTaxType();
 					}
 
-					// Check if line item discount rate is specified.
-					// If not, check if customer's default discount rate is specified.
 					Integer discountRate = lineItem.discountRate() != null && lineItem.discountRate() > 0
 							? lineItem.discountRate()
 							: (customerDefaultDiscount != null && customerDefaultDiscount > 0 ? customerDefaultDiscount : null);
 
-					// Calculate the line amount
-					Double calculateLineAmount = null;
-					calculateLineAmount = discountRate != null
-							? lineItem.quantity() * lineItem.unitAmount() * ((100.0 - discountRate) / 100.0)
-							: lineItem.quantity() * lineItem.unitAmount();
+					Double calculateLineAmount = discountRate != null
+							? effectiveQuantity * effectiveUnitAmount * ((100.0 - discountRate) / 100.0)
+							: effectiveQuantity * effectiveUnitAmount;
 
 					if (discountRate != null) {
 						createLineItem.setDiscountRate(discountRate);
 					}
 
-					/**
-					 * Calculate tax amount by:
-					 * - calculate net line amount
-					 * - get the tax type rate
-					 */
-					BigDecimal netLineAmount = BigDecimal.valueOf(calculateLineAmount != null ? calculateLineAmount : (lineItem.quantity() * lineItem.unitAmount()));
+					BigDecimal netLineAmount = BigDecimal.valueOf(
+							calculateLineAmount != null ? calculateLineAmount : (effectiveQuantity * effectiveUnitAmount));
 
 					BigDecimal effectiveRate = BigDecimal.ZERO;
 					if (taxType != null && !taxType.isBlank() && !taxType.equalsIgnoreCase("NONE")) {
@@ -387,36 +467,34 @@ public class InvoiceService {
 
 					if (getLineAmountType
 							.compareToIgnoreCase(InvoiceConstants.INVOICE_LINE_AMOUNT_TYPE_EXCLUSIVE) == 0) {
-						// Exclusive mode: line amounts are net, so tax is added on top.
 						calculateTaxAmount = netLineAmount.multiply(taxRate).setScale(2, RoundingMode.HALF_UP);
 						lineItemTotal = netLineAmount.add(calculateTaxAmount).setScale(2, RoundingMode.HALF_UP);
 
 					} else if (getLineAmountType
 							.compareToIgnoreCase(InvoiceConstants.INVOICE_LINE_AMOUNT_TYPE_INCLUSIVE) == 0) {
-						// Inclusive mode: unit amount already includes tax, so extract the tax portion.
 						BigDecimal onePlusTaxRate = BigDecimal.ONE.add(taxRate);
 						BigDecimal netPrice = netLineAmount.divide(onePlusTaxRate, 4, RoundingMode.HALF_UP);
 						calculateTaxAmount = netLineAmount.subtract(netPrice).setScale(2, RoundingMode.HALF_UP);
 						lineItemTotal = netLineAmount.setScale(2, RoundingMode.HALF_UP);
 						calculateLineAmount = lineItemTotal.subtract(calculateTaxAmount).doubleValue();
 
-					} else { // NoTax mode: tax is explicitly zero and total equals unit amount.
+					} else {
 						calculateTaxAmount = BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP);
 						lineItemTotal = netLineAmount.setScale(2, RoundingMode.HALF_UP);
 					}
 
-					createLineItem.setDescription(lineItem.description());
-					createLineItem.setQuantity(lineItem.quantity());
-					createLineItem.setUnitAmount(lineItem.unitAmount());
+					createLineItem.setDescription(effectiveDescription);
+					createLineItem.setQuantity(effectiveQuantity);
+					createLineItem.setUnitAmount(effectiveUnitAmount);
 					createLineItem.setLineAmount(calculateLineAmount != null ? calculateLineAmount : netLineAmount.doubleValue());
-					createLineItem.setAccountCode(lineItem.accountCode());
+					createLineItem.setAccountCode(effectiveAccountCode);
 					createLineItem.setTaxAmount(calculateTaxAmount);
 					createLineItem.setTaxType(taxType != null && !taxType.isBlank() ? taxType : "NONE");
 					createLineItem.setTotal(lineItemTotal);
 
 					return createLineItem;
 				})
-				.collect(Collectors.toSet());
+				.collect(Collectors.toList());
 
 		invoice.setLineItems(lineItems);
 
@@ -443,7 +521,7 @@ public class InvoiceService {
 
 		// Calculate and set total tax
 		BigDecimal totalTax = invoice.getLineItems().stream()
-				.map(LineItem::getTaxAmount)
+				.map(InvoiceLineItemEmb::getTaxAmount)
 				.reduce(BigDecimal.ZERO, BigDecimal::add);
 
 		invoice.setTotalTax(totalTax);
@@ -555,7 +633,7 @@ public class InvoiceService {
 		final Integer contactDefaultDiscount = getContact.getDefaultDiscount();
 
 		setLineItems(invoice, request.lineItems(), request.lineAmountType(), contactDefaultDiscount,
-				currentOrganization.getId());
+				currentOrganization.getId(), true);
 		calculateInvoice(invoice);
 
 		invoice.setDate(request.date());
@@ -763,8 +841,9 @@ public class InvoiceService {
 		List<InvoiceDetailResponse.LineItemDetail> lineItems = new ArrayList<>();
 		if (invoice.getLineItems() != null) {
 			lineItems = invoice.getLineItems().stream().map(li -> new InvoiceDetailResponse.LineItemDetail(
-					li.getId(),
 					li.getLineItemId(),
+					li.getItemCode(),
+					li.getItemName(),
 					li.getDescription(),
 					li.getQuantity(),
 					li.getUnitAmount(),

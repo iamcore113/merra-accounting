@@ -189,7 +189,7 @@ export class InvoicePreview implements OnInit {
               reference: d.reference,
               currencySymbol: '$',
               lineItems: (d.lineItems || []).map((li: any) => ({
-                item: li.description,
+                item: li.itemName || li.itemCode || li.description,
                 description: li.description,
                 account: li.accountCode,
                 quantity: li.quantity,

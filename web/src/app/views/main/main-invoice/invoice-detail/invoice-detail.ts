@@ -1,4 +1,4 @@
-import { Component, OnInit, ChangeDetectorRef, inject } from '@angular/core';
+import { Component, OnInit, ChangeDetectorRef, ElementRef, ViewChild, inject } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { ActivatedRoute, Router, RouterModule } from '@angular/router';
 import { FormBuilder, FormGroup, FormsModule, ReactiveFormsModule, Validators } from '@angular/forms';
@@ -7,7 +7,7 @@ import { TagModule } from 'primeng/tag';
 import { TooltipModule } from 'primeng/tooltip';
 import { SkeletonModule } from 'primeng/skeleton';
 import { TableModule } from 'primeng/table';
-import { SelectModule } from 'primeng/select';
+import { Select, SelectModule } from 'primeng/select';
 import { DatePickerModule } from 'primeng/datepicker';
 import { InputTextModule } from 'primeng/inputtext';
 import { DialogModule } from 'primeng/dialog';
@@ -17,11 +17,17 @@ import { InvoiceService } from '../../../../shared/services/invoice-service';
 import { ContactService } from '../../../../shared/services/contact-service';
 import { AccountService } from '../../../../shared/services/account-service';
 import { JournalService } from '../../../../shared/services/journal-service';
+import { LineItemService } from '../../../../shared/services/line-item-service';
 import { InvoiceDetailResponse, InvoiceLineItemDetail } from '../../../../shared/models/invoice';
+import { CatalogLineItem } from '../../../../shared/models/line-item';
 import { JournalResponse } from '../../../../shared/models/journals';
 
 export interface EditableLineItem {
   id?: string;
+  lineItemId?: string | null;
+  itemCode?: string | null;
+  itemName?: string | null;
+  isLegacyUnlocked?: boolean;
   description: string;
   quantity: number;
   unitAmount: number;
@@ -31,6 +37,18 @@ export interface EditableLineItem {
   lineAmount: number;
   taxAmount: number;
   total: number;
+}
+
+export type DetailCellColumn =
+  | 'item'
+  | 'description'
+  | 'account'
+  | 'quantity'
+  | 'unitAmount'
+  | 'discountRate';
+
+export interface CatalogSelectOption extends CatalogLineItem {
+  displayLabel: string;
 }
 
 export interface ContactOption {
@@ -71,6 +89,7 @@ export class InvoiceDetail implements OnInit {
   private readonly contactService = inject(ContactService);
   private readonly accountService = inject(AccountService);
   private readonly journalService = inject(JournalService);
+  private readonly lineItemService = inject(LineItemService);
   private readonly messageService = inject(MessageService);
   private readonly cdr = inject(ChangeDetectorRef);
 
@@ -97,6 +116,10 @@ export class InvoiceDetail implements OnInit {
   // Dropdowns
   contacts: ContactOption[] = [];
   invoiceTypes: { id: string; name: string }[] = [];
+  catalogLineItems: CatalogSelectOption[] = [];
+  activeCell: { rowIndex: number; column: DetailCellColumn } | null = null;
+  @ViewChild('activeSelect') activeSelect?: Select;
+  @ViewChild('activeInput') activeInput?: ElementRef<HTMLInputElement>;
 
   readonly lineAmountTypeOptions = [
     { label: 'Tax Exclusive', value: 'EXCLUSIVE' },
@@ -140,6 +163,56 @@ export class InvoiceDetail implements OnInit {
     this.loadContacts();
     this.loadMetadata();
     this.loadAccounts();
+    this.loadCatalogLineItems();
+  }
+
+  loadCatalogLineItems(): void {
+    this.lineItemService.getAll().subscribe({
+      next: (res) => {
+        if (res.success && Array.isArray(res.data)) {
+          this.catalogLineItems = res.data.map((item) => ({
+            ...item,
+            quantity: Number(item.quantity) || 1,
+            unitAmount: Number(item.unitAmount) || 0,
+            displayLabel: item.itemCode ? `${item.itemCode} — ${item.name}` : item.name,
+          }));
+          this.ensureSavedSnapshotCatalogOptions();
+          this.cdr.markForCheck();
+        }
+      },
+      error: () => {
+        // Non-blocking fallback
+      },
+    });
+  }
+
+  private ensureSavedSnapshotCatalogOptions(): void {
+    if (!this.invoice?.lineItems) {
+      return;
+    }
+    const additions: CatalogSelectOption[] = [];
+    for (const li of this.invoice.lineItems) {
+      if (
+        li.lineItemId &&
+        !this.catalogLineItems.some((c) => c.id === li.lineItemId) &&
+        !additions.some((a) => a.id === li.lineItemId)
+      ) {
+        const fallbackName = li.itemName || li.description || 'Saved Item';
+        additions.push({
+          id: li.lineItemId,
+          itemCode: li.itemCode || null,
+          name: fallbackName,
+          description: li.description || '',
+          quantity: Number(li.quantity) || 1,
+          unitAmount: Number(li.unitAmount) || 0,
+          accountCode: li.accountCode || '400',
+          displayLabel: li.itemCode ? `${li.itemCode} — ${fallbackName}` : fallbackName,
+        });
+      }
+    }
+    if (additions.length > 0) {
+      this.catalogLineItems = [...this.catalogLineItems, ...additions];
+    }
   }
 
   loadAccounts(): void {
@@ -324,7 +397,11 @@ export class InvoiceDetail implements OnInit {
     });
 
     this.editableLineItems = (inv.lineItems || []).map((li: InvoiceLineItemDetail) => ({
-      id: li.lineItemId,
+      id: li.lineItemId || undefined,
+      lineItemId: li.lineItemId || null,
+      itemCode: li.itemCode || null,
+      itemName: li.itemName || li.description || '',
+      isLegacyUnlocked: !li.lineItemId,
       description: li.description || '',
       quantity: Number(li.quantity) || 1,
       unitAmount: Number(li.unitAmount) || 0,
@@ -335,6 +412,8 @@ export class InvoiceDetail implements OnInit {
       taxAmount: Number(li.taxAmount) || 0,
       total: Number(li.total) || 0,
     }));
+
+    this.ensureSavedSnapshotCatalogOptions();
 
     if (this.editableLineItems.length === 0) {
       this.addLineItem();
@@ -360,6 +439,10 @@ export class InvoiceDetail implements OnInit {
     this.editableLineItems = [
       ...this.editableLineItems,
       {
+        lineItemId: null,
+        itemCode: null,
+        itemName: '',
+        isLegacyUnlocked: false,
         description: '',
         quantity: 1,
         unitAmount: 0,
@@ -372,6 +455,96 @@ export class InvoiceDetail implements OnInit {
       },
     ];
     this.recalculateTotals();
+  }
+
+  isEditingCell(rowIndex: number, column: DetailCellColumn): boolean {
+    return this.activeCell?.rowIndex === rowIndex && this.activeCell?.column === column;
+  }
+
+  activateCell(rowIndex: number, column: DetailCellColumn, event?: Event): void {
+    event?.stopPropagation();
+    this.activeCell = { rowIndex, column };
+    this.cdr.detectChanges();
+    setTimeout(() => {
+      if (column === 'item' || column === 'account') {
+        this.activeSelect?.show(true);
+      } else {
+        const el = this.activeInput?.nativeElement;
+        if (el) {
+          el.focus();
+          el.select();
+        }
+      }
+    }, 0);
+  }
+
+  closeActiveCell(rowIndex?: number, column?: DetailCellColumn): void {
+    if (
+      rowIndex === undefined ||
+      (this.activeCell?.rowIndex === rowIndex && (!column || this.activeCell?.column === column))
+    ) {
+      this.activeCell = null;
+      this.cdr.markForCheck();
+    }
+  }
+
+  getAccountOptionLabel(code: string): string {
+    const found = this.accountOptions.find((a) => a.value === code);
+    return found ? found.label : code || '';
+  }
+
+  goToLineItemSettings(event?: Event): void {
+    if (event) {
+      event.preventDefault();
+      event.stopPropagation();
+    }
+    this.activeCell = null;
+    this.router.navigate(['/main/invoice/line-items']);
+  }
+
+  onCatalogItemSelect(row: EditableLineItem, selectedId: string | null): void {
+    if (!selectedId) {
+      row.lineItemId = null;
+      row.itemCode = null;
+      row.itemName = '';
+      row.isLegacyUnlocked = false;
+      row.description = '';
+      row.quantity = 1;
+      row.unitAmount = 0;
+      this.activeCell = null;
+      this.recalculateTotals();
+      this.cdr.markForCheck();
+      return;
+    }
+
+    const chosen = this.catalogLineItems.find((c) => c.id === selectedId);
+    if (!chosen) {
+      return;
+    }
+
+    row.lineItemId = chosen.id;
+    row.itemCode = chosen.itemCode || null;
+    row.itemName = chosen.name;
+    row.description = chosen.description;
+    row.quantity = Math.max(1, Number(chosen.quantity) || 1);
+    row.unitAmount = Math.max(0, Number(chosen.unitAmount) || 0);
+    if (chosen.accountCode) {
+      if (!this.accountOptions.some((a) => a.value === chosen.accountCode)) {
+        this.accountOptions = [
+          ...this.accountOptions,
+          {
+            label: chosen.accountName
+              ? `${chosen.accountName} (${chosen.accountCode})`
+              : chosen.accountCode,
+            value: chosen.accountCode,
+          },
+        ];
+      }
+      row.accountCode = chosen.accountCode;
+    }
+    this.activeCell = null;
+    this.recalculateTotals();
+    this.cdr.markForCheck();
   }
 
   deleteLineItem(index: number): void {
@@ -441,6 +614,16 @@ export class InvoiceDetail implements OnInit {
       return;
     }
 
+    if (this.editableLineItems.some((item) => !item.lineItemId && !item.isLegacyUnlocked)) {
+      this.messageService.add({
+        severity: 'error',
+        summary: 'Line Item Required',
+        detail: 'Please select a predefined item from the Item dropdown for every invoice row.',
+        life: 3500,
+      });
+      return;
+    }
+
     if (!this.invoiceId || !this.invoice) return;
 
     const formatDate = (d: any): string => {
@@ -464,7 +647,8 @@ export class InvoiceDetail implements OnInit {
       reference: this.editForm.get('reference')?.value?.trim() || '',
       invoiceNumber: this.invoice.invoiceNumber,
       lineItems: this.editableLineItems.map((item) => ({
-        description: (item.description || 'Invoice Item').trim(),
+        lineItemId: item.lineItemId || null,
+        description: (item.description || item.itemName || 'Invoice Item').trim(),
         quantity: Math.max(1, Number(item.quantity) || 1),
         unitAmount: Number(item.unitAmount) || 0,
         accountCode: item.accountCode || '400',

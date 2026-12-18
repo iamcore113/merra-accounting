@@ -8,10 +8,8 @@ import static org.mockito.Mockito.when;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
-import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Optional;
-import java.util.Set;
 import java.util.UUID;
 
 import org.junit.jupiter.api.BeforeEach;
@@ -27,8 +25,8 @@ import org.merra.entities.Invoice;
 import org.merra.entities.InvoiceType;
 import org.merra.entities.Journal;
 import org.merra.entities.JournalLine;
-import org.merra.entities.LineItem;
 import org.merra.entities.Organization;
+import org.merra.entities.embedded.InvoiceLineItemEmb;
 import org.merra.repositories.AccountRepository;
 import org.merra.repositories.JournalRepository;
 import org.merra.repositories.UserWorkspaceStateRepository;
@@ -141,10 +139,11 @@ class JournalServiceTest {
 		invoice.setTotalTax(new BigDecimal("750.00"));
 		invoice.setGrandTotal(new BigDecimal("5750.00"));
 
-		LineItem item1 = new LineItem(
-				invoice,
+		InvoiceLineItemEmb item1 = new InvoiceLineItemEmb(
+				UUID.randomUUID(),
+				"WEB-01",
+				"Web Design",
 				"Web Design Package",
-				UUID.randomUUID().toString(),
 				1.0,
 				3000.00,
 				AccountConstants.ACCOUNT_CODE_SALES_REVENUE,
@@ -154,10 +153,11 @@ class JournalServiceTest {
 				0,
 				new BigDecimal("3450.00"));
 
-		LineItem item2 = new LineItem(
-				invoice,
+		InvoiceLineItemEmb item2 = new InvoiceLineItemEmb(
+				UUID.randomUUID(),
+				"SEO-01",
 				"SEO Setup",
-				UUID.randomUUID().toString(),
+				"SEO Setup",
 				1.0,
 				2000.00,
 				AccountConstants.ACCOUNT_CODE_SALES_REVENUE,
@@ -167,7 +167,7 @@ class JournalServiceTest {
 				0,
 				new BigDecimal("2300.00"));
 
-		Set<LineItem> lineItems = new LinkedHashSet<>(List.of(item1, item2));
+		List<InvoiceLineItemEmb> lineItems = List.of(item1, item2);
 
 		when(accountRepository.findByAccountCodeAndOrganizationId(AccountConstants.ACCOUNT_CODE_ACC_RECEIVABLE, orgId))
 				.thenReturn(Optional.of(accReceivable));
@@ -225,10 +225,11 @@ class JournalServiceTest {
 		invoice.setTotalTax(new BigDecimal("150.00"));
 		invoice.setGrandTotal(new BigDecimal("1150.00"));
 
-		LineItem item = new LineItem(
-				invoice,
+		InvoiceLineItemEmb item = new InvoiceLineItemEmb(
+				UUID.randomUUID(),
+				"CHAIR-01",
 				"Office Chairs",
-				UUID.randomUUID().toString(),
+				"Office Chairs",
 				2.0,
 				500.00,
 				AccountConstants.ACCOUNT_CODE_OFFICE_EXPENSES,
@@ -238,7 +239,7 @@ class JournalServiceTest {
 				0,
 				new BigDecimal("1150.00"));
 
-		Set<LineItem> lineItems = Set.of(item);
+		List<InvoiceLineItemEmb> lineItems = List.of(item);
 
 		when(accountRepository.findByAccountCodeAndOrganizationId(AccountConstants.ACCOUNT_CODE_ACC_PAYABLE, orgId))
 				.thenReturn(Optional.of(accPayable));

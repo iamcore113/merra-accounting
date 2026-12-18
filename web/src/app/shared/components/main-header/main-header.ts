@@ -20,6 +20,8 @@ export class MainHeader implements OnInit {
   private readonly router = inject(Router);
   private readonly cdr = inject(ChangeDetectorRef);
   isMenuOpen = false;
+  isInvoiceSubMenuOpen = false;
+  isOrgSubMenuOpen = false;
   currentOrgName = 'Loading...';
   orgInitial = 'M';
   @Output() readonly menuToggle = new EventEmitter<void>();
@@ -73,10 +75,31 @@ export class MainHeader implements OnInit {
 
   toggleMenu(): void {
     this.isMenuOpen = !this.isMenuOpen;
+    if (!this.isMenuOpen) {
+      this.resetSubMenus();
+    }
   }
 
   closeMenu(): void {
     this.isMenuOpen = false;
+    this.resetSubMenus();
+  }
+
+  private resetSubMenus(): void {
+    this.isInvoiceSubMenuOpen = false;
+    this.isOrgSubMenuOpen = false;
+  }
+
+  toggleInvoiceSubMenu(event: Event): void {
+    event.preventDefault();
+    event.stopPropagation();
+    this.isInvoiceSubMenuOpen = !this.isInvoiceSubMenuOpen;
+  }
+
+  toggleOrgSubMenu(event: Event): void {
+    event.preventDefault();
+    event.stopPropagation();
+    this.isOrgSubMenuOpen = !this.isOrgSubMenuOpen;
   }
 
   @HostListener('document:click', ['$event'])

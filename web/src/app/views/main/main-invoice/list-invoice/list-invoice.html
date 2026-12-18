@@ -5,6 +5,15 @@
       <p class="page-subtitle">Track, approve, and manage customer sales and supplier expenses</p>
     </div>
     <div class="header-actions">
+      <a routerLink="/main/invoice/line-items">
+        <p-button
+          label="Line Item Settings"
+          icon="pi pi-sliders-h"
+          [outlined]="true"
+          [size]="'small'"
+          pTooltip="Create and manage predefined invoice line items">
+        </p-button>
+      </a>
       <a routerLink="/main/invoice/new">
         <p-button label="New Invoice" icon="pi pi-plus" [size]="'small'"></p-button>
       </a>

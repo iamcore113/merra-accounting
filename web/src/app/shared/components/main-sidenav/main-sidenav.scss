@@ -94,6 +94,88 @@
   width: 100%;
 }
 
+.nav-group {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+}
+
+.nav-item-row {
+  width: 100%;
+}
+
+.submenu-toggle-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  border: none;
+  border-radius: 4px;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+  margin-left: auto;
+  flex-shrink: 0;
+  transition: background-color 0.15s ease;
+
+  i {
+    font-size: 0.7rem;
+  }
+
+  &:hover {
+    background-color: rgba(15, 23, 42, 0.06);
+  }
+}
+
+.nav-submenu {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+  margin: 0.2rem 0 0.25rem 1.35rem;
+  padding-left: 0.75rem;
+  border-left: 1px solid #e2e8f0;
+}
+
+.nav-subitem {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  padding: 0.42rem 0.65rem;
+  border-radius: 4px;
+  color: #64748b;
+  text-decoration: none;
+  font-size: 0.8125rem;
+  font-weight: 500;
+  transition: all 0.15s ease;
+
+  .subitem-icon {
+    font-size: 0.85rem;
+    color: #94a3b8;
+    transition: color 0.15s ease;
+  }
+
+  &:hover,
+  &:focus-visible {
+    background-color: #f8fafc;
+    color: #0f172a;
+
+    .subitem-icon {
+      color: #475569;
+    }
+  }
+
+  &.active-subitem {
+    background-color: #f4f8f1;
+    color: #2b571d;
+    font-weight: 600;
+
+    .subitem-icon {
+      color: #689D4B;
+    }
+  }
+}
+
 .nav-item {
   display: flex;
   align-items: center;

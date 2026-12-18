@@ -2,6 +2,8 @@ package org.merra.entities;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.NoSuchElementException;
 import java.util.Set;
 import java.util.UUID;
@@ -9,6 +11,7 @@ import java.util.UUID;
 import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.type.SqlTypes;
 import org.merra.entities.embedded.InvoiceActionsEmb;
+import org.merra.entities.embedded.InvoiceLineItemEmb;
 import org.merra.entities.templates.TenantAuditableEntity;
 import org.springframework.format.annotation.DateTimeFormat;
 
@@ -20,7 +23,6 @@ import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
-import jakarta.persistence.OneToMany;
 import jakarta.persistence.Table;
 import jakarta.validation.constraints.FutureOrPresent;
 import jakarta.validation.constraints.NotBlank;
@@ -55,9 +57,10 @@ public class Invoice extends TenantAuditableEntity {
 	@NotNull(message = "contact attribute cannot be null.")
 	private Contact contact;
 
-	@OneToMany(cascade = CascadeType.ALL, mappedBy = "invoice", orphanRemoval = true)
+	@JdbcTypeCode(SqlTypes.JSON)
+	@Column(name = "line_items", nullable = false, columnDefinition = "jsonb")
 	@NotNull(message = "Line items cannot be empty.")
-	private Set<LineItem> lineItems;
+	private List<InvoiceLineItemEmb> lineItems = new ArrayList<>();
 
 	@Column(name = "line_amount_type")
 	private String lineAmountTypes;
@@ -115,7 +118,7 @@ public class Invoice extends TenantAuditableEntity {
 
 	public Invoice(@NotNull(message = "organization attribute cannot be null.") Organization organization,
 			@NotNull(message = "Invoice type cannot be null") InvoiceType type,
-			@NotNull(message = "contact attribute cannot be null.") Contact contact, Set<LineItem> lineItems,
+			@NotNull(message = "contact attribute cannot be null.") Contact contact, List<InvoiceLineItemEmb> lineItems,
 			String lineAmountTypes, @PastOrPresent(message = "Invalid value for date field.") LocalDate date,
 			@FutureOrPresent(message = "Due date must be today or in the future") @NotNull(message = "Due date cannot be null") LocalDate dueDate,
 			@NotBlank(message = "Status cannot be blank") String status,
@@ -126,7 +129,7 @@ public class Invoice extends TenantAuditableEntity {
 		this.organization = organization;
 		this.type = type;
 		this.contact = contact;
-		this.lineItems = lineItems;
+		this.lineItems = lineItems != null ? lineItems : new ArrayList<>();
 		this.lineAmountTypes = lineAmountTypes;
 		this.date = date;
 		this.dueDate = dueDate;
@@ -141,7 +144,7 @@ public class Invoice extends TenantAuditableEntity {
 	public Invoice(UUID invoiceId,
 			@NotNull(message = "organization attribute cannot be null.") Organization organization,
 			@NotNull(message = "Invoice type cannot be null") InvoiceType type,
-			@NotNull(message = "contact attribute cannot be null.") Contact contact, Set<LineItem> lineItems,
+			@NotNull(message = "contact attribute cannot be null.") Contact contact, List<InvoiceLineItemEmb> lineItems,
 			String lineAmountTypes, @PastOrPresent(message = "Invalid value for date field.") LocalDate date,
 			@FutureOrPresent(message = "Due date must be today or in the future") @NotNull(message = "Due date cannot be null") LocalDate dueDate,
 			@NotBlank(message = "Status cannot be blank") String status,
@@ -187,13 +190,12 @@ public class Invoice extends TenantAuditableEntity {
 		this.contact = contact;
 	}
 
-	public Set<LineItem> getLineItems() {
+	public List<InvoiceLineItemEmb> getLineItems() {
 		return lineItems;
 	}
 
-	public void setLineItems(Set<LineItem> lineItems) {
-		this.lineItems = lineItems;
-		lineItems.forEach(lt -> lt.setInvoice(this));
+	public void setLineItems(List<InvoiceLineItemEmb> lineItems) {
+		this.lineItems = lineItems != null ? lineItems : new ArrayList<>();
 	}
 
 	public String getLineAmountTypes() {

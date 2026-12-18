@@ -35,25 +35,58 @@
             </div>
 
             <div class="menu-section">
-              <a routerLink="invoice/new" class="menu-item" (click)="closeMenu()">
-                <span class="item-icon-wrapper">
-                  <i class="pi pi-file-edit"></i>
-                </span>
-                <div class="item-text">
-                  <span class="item-title">New Invoice</span>
-                  <span class="item-desc">Create and send a bill</span>
-                </div>
-              </a>
+              <div class="menu-group">
+                <button
+                  type="button"
+                  class="menu-item menu-item-btn"
+                  [attr.aria-expanded]="isInvoiceSubMenuOpen"
+                  (click)="toggleInvoiceSubMenu($event)">
+                  <span class="item-icon-wrapper">
+                    <i class="pi pi-receipt"></i>
+                  </span>
+                  <div class="item-text">
+                    <span class="item-title">Invoice</span>
+                    <span class="item-desc">View and manage invoices</span>
+                  </div>
+                  <span class="header-submenu-toggle" aria-hidden="true">
+                    <i class="pi" [ngClass]="isInvoiceSubMenuOpen ? 'pi-chevron-down' : 'pi-chevron-right'"></i>
+                  </span>
+                </button>
 
-              <a routerLink="invoice" [queryParams]="{status: 'draft'}" class="menu-item" (click)="closeMenu()">
-                <span class="item-icon-wrapper">
-                  <i class="pi pi-receipt"></i>
-                </span>
-                <div class="item-text">
-                  <span class="item-title">Draft Invoices</span>
-                  <span class="item-desc">Review pending drafts</span>
-                </div>
-              </a>
+                @if (isInvoiceSubMenuOpen) {
+                  <div class="header-submenu">
+                    <a routerLink="invoice" class="menu-item menu-subitem" (click)="closeMenu()">
+                      <span class="item-icon-wrapper">
+                        <i class="pi pi-file"></i>
+                      </span>
+                      <div class="item-text">
+                        <span class="item-title">All Invoices</span>
+                        <span class="item-desc">Browse all invoices</span>
+                      </div>
+                    </a>
+
+                    <a routerLink="invoice/new" class="menu-item menu-subitem" (click)="closeMenu()">
+                      <span class="item-icon-wrapper">
+                        <i class="pi pi-file-edit"></i>
+                      </span>
+                      <div class="item-text">
+                        <span class="item-title">New Invoice</span>
+                        <span class="item-desc">Create and send a bill</span>
+                      </div>
+                    </a>
+
+                    <a routerLink="invoice/line-items" class="menu-item menu-subitem" (click)="closeMenu()">
+                      <span class="item-icon-wrapper">
+                        <i class="pi pi-sliders-h"></i>
+                      </span>
+                      <div class="item-text">
+                        <span class="item-title">Line Items</span>
+                        <span class="item-desc">Configure predefined items</span>
+                      </div>
+                    </a>
+                  </div>
+                }
+              </div>
             </div>
 
             <div class="menu-divider"></div>
@@ -69,35 +102,58 @@
                 </div>
               </a>
 
-              <a routerLink="organization" class="menu-item" (click)="closeMenu()">
-                <span class="item-icon-wrapper">
-                  <i class="pi pi-building"></i>
-                </span>
-                <div class="item-text">
-                  <span class="item-title">Organization Profile</span>
-                  <span class="item-desc">View company overview</span>
-                </div>
-              </a>
+              <div class="menu-group">
+                <button
+                  type="button"
+                  class="menu-item menu-item-btn"
+                  [attr.aria-expanded]="isOrgSubMenuOpen"
+                  (click)="toggleOrgSubMenu($event)">
+                  <span class="item-icon-wrapper">
+                    <i class="pi pi-building"></i>
+                  </span>
+                  <div class="item-text">
+                    <span class="item-title">Organization</span>
+                    <span class="item-desc">View company overview</span>
+                  </div>
+                  <span class="header-submenu-toggle" aria-hidden="true">
+                    <i class="pi" [ngClass]="isOrgSubMenuOpen ? 'pi-chevron-down' : 'pi-chevron-right'"></i>
+                  </span>
+                </button>
 
-              <a routerLink="organization/settings" class="menu-item" (click)="closeMenu()">
-                <span class="item-icon-wrapper">
-                  <i class="pi pi-cog"></i>
-                </span>
-                <div class="item-text">
-                  <span class="item-title">Organization Settings</span>
-                  <span class="item-desc">Details, finances &amp; keys</span>
-                </div>
-              </a>
+                @if (isOrgSubMenuOpen) {
+                  <div class="header-submenu">
+                    <a routerLink="organization" class="menu-item menu-subitem" (click)="closeMenu()">
+                      <span class="item-icon-wrapper">
+                        <i class="pi pi-building"></i>
+                      </span>
+                      <div class="item-text">
+                        <span class="item-title">Organization Overview</span>
+                        <span class="item-desc">Company profile &amp; info</span>
+                      </div>
+                    </a>
 
-              <a routerLink="/select-organization" class="menu-item" (click)="closeMenu()">
-                <span class="item-icon-wrapper">
-                  <i class="pi pi-sync"></i>
-                </span>
-                <div class="item-text">
-                  <span class="item-title">Switch Organization</span>
-                  <span class="item-desc">Select or create organization</span>
-                </div>
-              </a>
+                    <a routerLink="organization/settings" class="menu-item menu-subitem" (click)="closeMenu()">
+                      <span class="item-icon-wrapper">
+                        <i class="pi pi-cog"></i>
+                      </span>
+                      <div class="item-text">
+                        <span class="item-title">Organization Settings</span>
+                        <span class="item-desc">Details, finances &amp; keys</span>
+                      </div>
+                    </a>
+
+                    <a routerLink="/select-organization" class="menu-item menu-subitem" (click)="closeMenu()">
+                      <span class="item-icon-wrapper">
+                        <i class="pi pi-sync"></i>
+                      </span>
+                      <div class="item-text">
+                        <span class="item-title">Switch Organization</span>
+                        <span class="item-desc">Select or create organization</span>
+                      </div>
+                    </a>
+                  </div>
+                }
+              </div>
             </div>
           </div>
         }
