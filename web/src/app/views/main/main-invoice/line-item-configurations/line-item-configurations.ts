@@ -9,7 +9,7 @@ import { ButtonModule } from 'primeng/button';
 import { InputTextModule } from 'primeng/inputtext';
 import { TextareaModule } from 'primeng/textarea';
 import { SelectModule } from 'primeng/select';
-import { DialogModule } from 'primeng/dialog';
+import { DrawerModule } from 'primeng/drawer';
 import { IconFieldModule } from 'primeng/iconfield';
 import { InputIconModule } from 'primeng/inputicon';
 import { TooltipModule } from 'primeng/tooltip';
@@ -42,7 +42,7 @@ export interface AccountSelectOption {
     InputTextModule,
     TextareaModule,
     SelectModule,
-    DialogModule,
+    DrawerModule,
     IconFieldModule,
     InputIconModule,
     TooltipModule,

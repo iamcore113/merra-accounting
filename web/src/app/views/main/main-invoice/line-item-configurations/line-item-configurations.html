@@ -189,17 +189,16 @@
     </p-table>
   </div>
 
-  <!-- Create / Edit Line Item Modal -->
-  <p-dialog
+  <!-- Create / Edit Line Item Right Sidebar Panel -->
+  <p-drawer
     [header]="editingItem ? 'Edit Predefined Line Item' : 'New Predefined Line Item'"
     [(visible)]="showFormDialog"
+    position="right"
     [modal]="true"
     [closable]="!isSaving"
-    [draggable]="false"
-    [resizable]="false"
-    appendTo="body"
-    [style]="{ width: '520px', maxWidth: '95vw' }"
-    styleClass="line-item-dialog"
+    [dismissible]="!isSaving"
+    [style]="{ width: '480px', maxWidth: '95vw' }"
+    styleClass="line-item-drawer"
     (onHide)="closeFormDialog()">
     <form [formGroup]="lineItemForm" (ngSubmit)="saveLineItem()" class="dialog-form">
       <div class="form-row-two">
@@ -319,13 +318,6 @@
     <ng-template #footer>
       <div class="dialog-footer">
         <p-button
-          label="Cancel"
-          [outlined]="true"
-          [size]="'small'"
-          [disabled]="isSaving"
-          (onClick)="closeFormDialog()">
-        </p-button>
-        <p-button
           [label]="editingItem ? 'Save Changes' : 'Create Line Item'"
           icon="pi pi-check"
           [size]="'small'"
@@ -334,18 +326,19 @@
         </p-button>
       </div>
     </ng-template>
-  </p-dialog>
+  </p-drawer>
 
-  <!-- Delete Confirmation Modal -->
-  <p-dialog
+  <!-- Delete Confirmation Right Sidebar Panel -->
+  <p-drawer
     header="Delete Predefined Line Item"
     [(visible)]="showDeleteDialog"
+    position="right"
     [modal]="true"
     [closable]="!isDeleting"
-    [draggable]="false"
-    [resizable]="false"
-    appendTo="body"
-    [style]="{ width: '440px', maxWidth: '95vw' }">
+    [dismissible]="!isDeleting"
+    [style]="{ width: '420px', maxWidth: '95vw' }"
+    styleClass="line-item-drawer"
+    (onHide)="closeDeleteDialog()">
     <div class="delete-confirm-body">
       <i class="pi pi-exclamation-triangle warn-icon"></i>
       <div class="delete-confirm-text">
@@ -357,15 +350,31 @@
         </p>
       </div>
     </div>
+
+    @if (itemToDelete) {
+      <div class="delete-item-summary">
+        <div class="summary-row">
+          <span class="summary-label">Item</span>
+          <span class="summary-value">
+            {{ itemToDelete.name }}
+            @if (itemToDelete.itemCode) {
+              <span class="summary-code">{{ itemToDelete.itemCode }}</span>
+            }
+          </span>
+        </div>
+        <div class="summary-row">
+          <span class="summary-label">Default Price</span>
+          <span class="summary-value">${{ itemToDelete.unitAmount | number:'1.2-2' }}</span>
+        </div>
+        <div class="summary-row">
+          <span class="summary-label">Account</span>
+          <span class="summary-value">{{ getAccountDisplay(itemToDelete) }}</span>
+        </div>
+      </div>
+    }
+
     <ng-template #footer>
       <div class="dialog-footer">
-        <p-button
-          label="Cancel"
-          [text]="true"
-          [size]="'small'"
-          [disabled]="isDeleting"
-          (onClick)="closeDeleteDialog()">
-        </p-button>
         <p-button
           label="Delete Item"
           severity="danger"
@@ -376,5 +385,5 @@
         </p-button>
       </div>
     </ng-template>
-  </p-dialog>
+  </p-drawer>
 </section>
