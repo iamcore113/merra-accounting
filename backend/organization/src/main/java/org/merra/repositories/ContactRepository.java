@@ -24,6 +24,7 @@ public interface ContactRepository extends JpaRepository<Contact, UUID> {
 				c.name AS name,
 				c.accountNumber AS accountNumber,
 				c.emailAddress AS emailAddress,
+				c.ccEmail AS ccEmail,
 				c.isSupplier AS isSupplier,
 				c.isCustomer AS isCustomer,
 				c.contactStatus AS contactStatus,

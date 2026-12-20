@@ -3,6 +3,7 @@ package org.merra.dto;
 import com.fasterxml.jackson.annotation.JsonCreator;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.fasterxml.jackson.annotation.JsonProperty;
+import jakarta.validation.constraints.Email;
 
 @JsonIgnoreProperties(ignoreUnknown = true)
 public record NewContactrequest(
@@ -10,6 +11,7 @@ public record NewContactrequest(
         String firstName,
         String lastName,
         String emailAddress,
+        @Email(message = "CC email address must be valid") String ccEmail,
         String accountNumber,
         Boolean isSupplier,
         Boolean isCustomer,
@@ -26,6 +28,7 @@ public record NewContactrequest(
             @JsonProperty("firstName") String firstName,
             @JsonProperty("lastName") String lastName,
             @JsonProperty("emailAddress") String emailAddress,
+            @JsonProperty("ccEmail") String ccEmail,
             @JsonProperty("accountNumber") String accountNumber,
             @JsonProperty("isSupplier") Boolean isSupplier,
             @JsonProperty("isCustomer") Boolean isCustomer,
@@ -39,6 +42,7 @@ public record NewContactrequest(
         this.firstName = (firstName != null && !firstName.isBlank()) ? firstName.trim() : null;
         this.lastName = (lastName != null && !lastName.isBlank()) ? lastName.trim() : null;
         this.emailAddress = (emailAddress != null && !emailAddress.isBlank()) ? emailAddress.trim() : null;
+        this.ccEmail = (ccEmail != null && !ccEmail.isBlank()) ? ccEmail.trim() : null;
         this.accountNumber = (accountNumber != null && !accountNumber.isBlank()) ? accountNumber.trim() : null;
         this.isSupplier = isSupplier != null ? isSupplier : Boolean.FALSE;
         this.isCustomer = isCustomer != null ? isCustomer : Boolean.FALSE;

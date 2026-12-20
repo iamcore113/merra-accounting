@@ -83,6 +83,8 @@ public class ContactService {
 		contact.setLastName(request.lastName());
 		String email = (request.emailAddress() != null && !request.emailAddress().isBlank()) ? request.emailAddress().trim() : null;
 		contact.setEmailAddress(email);
+		String ccEmail = (request.ccEmail() != null && !request.ccEmail().isBlank()) ? request.ccEmail().trim() : null;
+		contact.setCcEmail(ccEmail);
 
 		Organization currentOrg = userWorkspaceStateRepository.findCurrentOrganizationByPrincipal()
 				.orElseThrow(() -> new EntityNotFoundException(OrganizationExceptions.NOT_FOUND_CURRENT_ORGANIZATION));
@@ -235,6 +237,8 @@ public class ContactService {
 
 		String email = (request.emailAddress() != null && !request.emailAddress().isBlank()) ? request.emailAddress().trim() : null;
 		contact.setEmailAddress(email);
+		String ccEmail = (request.ccEmail() != null && !request.ccEmail().isBlank()) ? request.ccEmail().trim() : null;
+		contact.setCcEmail(ccEmail);
 
 		boolean isSup = Boolean.TRUE.equals(request.isSupplier());
 		boolean isCust = Boolean.TRUE.equals(request.isCustomer());

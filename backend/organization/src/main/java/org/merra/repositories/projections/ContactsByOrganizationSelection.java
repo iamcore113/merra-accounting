@@ -8,6 +8,7 @@ public interface ContactsByOrganizationSelection {
 	String getName();
 	String getAccountNumber();
 	String getEmailAddress();
+	String getCcEmail();
 	Boolean getIsSupplier();
 	Boolean getIsCustomer();
 	String getContactStatus();

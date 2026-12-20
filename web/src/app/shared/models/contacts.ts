@@ -5,6 +5,7 @@ export interface ContactsByOrganizationResponse {
 	contactName: string;
 	accountNumber?: string | null;
 	emailAddress?: string | null;
+	ccEmail?: string | null;
 	isSupplier: boolean;
 	isCustomer: boolean;
 	status?: string;
@@ -22,6 +23,7 @@ export interface CreateContactRequest {
 	firstName?: string;
 	lastName?: string;
 	emailAddress?: string;
+	ccEmail?: string;
 	accountNumber?: string;
 	isSupplier?: boolean;
 	isCustomer?: boolean;
@@ -49,6 +51,7 @@ export interface ContactDetailResponse {
 	firstName?: string | null;
 	lastName?: string | null;
 	emailAddress?: string | null;
+	ccEmail?: string | null;
 	accountNumber?: string | null;
 	isSupplier: boolean;
 	isCustomer: boolean;
@@ -69,6 +72,7 @@ export interface UpdateContactRequest {
 	firstName?: string | null;
 	lastName?: string | null;
 	emailAddress?: string | null;
+	ccEmail?: string | null;
 	accountNumber?: string | null;
 	isSupplier: boolean;
 	isCustomer: boolean;

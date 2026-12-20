@@ -71,6 +71,11 @@ public class Contact extends TenantAuditableEntity {
 	@Email(message = "Email address must be valid")
 	private String emailAddress;
 
+	@Column(name = "cc_email")
+	@Email(message = "CC email address must be valid")
+	@NotBlank(message = "CC email address cannot be blank")
+	private String ccEmail;
+
 	@JdbcTypeCode(SqlTypes.JSON)
 	@Column(name = "phone_no", columnDefinition = "jsonb")
 	private LinkedHashSet<PhoneDetailsEmb> phoneNo;
@@ -177,6 +182,14 @@ public class Contact extends TenantAuditableEntity {
 
 	public void setEmailAddress(String emailAddress) {
 		this.emailAddress = emailAddress;
+	}
+
+	public String getCcEmail() {
+		return ccEmail;
+	}
+
+	public void setCcEmail(String ccEmail) {
+		this.ccEmail = ccEmail;
 	}
 
 	public LinkedHashSet<PhoneDetailsEmb> getPhoneNo() {

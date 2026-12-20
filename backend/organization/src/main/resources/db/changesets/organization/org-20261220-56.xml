@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog
+    xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+    xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+    logicalFilePath="db/changesets/organization/org-20261220-56.xml"
+    xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+        http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+
+    <!-- Add optional CC email column to app.organization_contacts -->
+    <changeSet id="20261220-add-contact-cc-email" author="merra">
+        <preConditions onFail="MARK_RAN">
+            <dbms type="postgresql"/>
+            <tableExists schemaName="app" tableName="organization_contacts"/>
+            <not>
+                <columnExists schemaName="app" tableName="organization_contacts" columnName="cc_email"/>
+            </not>
+        </preConditions>
+
+        <addColumn schemaName="app" tableName="organization_contacts">
+            <column name="cc_email" type="varchar(255)"/>
+        </addColumn>
+    </changeSet>
+
+</databaseChangeLog>

@@ -427,6 +427,22 @@
                   <small class="field-error">Please enter a valid email address</small>
                 }
               </div>
+
+              <div class="form-field-wrapper">
+                <label class="field-label" for="edit-cc-email">CC Email (Optional)</label>
+                <input
+                  id="edit-cc-email"
+                  pInputText
+                  [pSize]="'small'"
+                  type="email"
+                  formControlName="ccEmail"
+                  placeholder="e.g. billing@acme.com"
+                  class="w-full"
+                  [class.ng-invalid]="editForm.get('ccEmail')?.invalid && editForm.get('ccEmail')?.touched" />
+                @if (editForm.get('ccEmail')?.invalid && editForm.get('ccEmail')?.touched) {
+                  <small class="field-error">Please enter a valid CC email address</small>
+                }
+              </div>
             } @else {
               <!-- View mode display -->
               <div class="info-row">
@@ -456,6 +472,27 @@
                       class="copy-btn"
                       (click)="copyToClipboard(contact.emailAddress, 'Email address')"
                       pTooltip="Copy email"
+                      tooltipPosition="top">
+                      <i class="pi pi-copy"></i>
+                    </button>
+                  } @else {
+                    <span class="text-muted">—</span>
+                  }
+                </span>
+              </div>
+
+              <div class="info-row">
+                <span class="info-label">CC Email</span>
+                <span class="info-value">
+                  @if (contact.ccEmail) {
+                    <a [href]="'mailto:' + contact.ccEmail" class="email-value-link">
+                      {{ contact.ccEmail }}
+                    </a>
+                    <button
+                      type="button"
+                      class="copy-btn"
+                      (click)="copyToClipboard(contact.ccEmail, 'CC email')"
+                      pTooltip="Copy CC email"
                       tooltipPosition="top">
                       <i class="pi pi-copy"></i>
                     </button>

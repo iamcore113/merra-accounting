@@ -9,6 +9,7 @@ public record ContactDetailResponse(
         String firstName,
         String lastName,
         String emailAddress,
+        String ccEmail,
         String accountNumber,
         Boolean isSupplier,
         Boolean isCustomer,

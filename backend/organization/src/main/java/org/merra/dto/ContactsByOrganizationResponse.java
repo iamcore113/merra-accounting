@@ -8,6 +8,7 @@ public record ContactsByOrganizationResponse(
 		String contactName,
 		String accountNumber,
 		String emailAddress,
+		String ccEmail,
 		Boolean isSupplier,
 		Boolean isCustomer,
 		String status,

@@ -264,20 +264,38 @@
               class="w-full" />
           </div>
 
-          <div class="form-field-wrapper">
-            <label class="field-label" for="email-address">Email Address</label>
-            <input
-              id="email-address"
-              type="email"
-              pInputText
-              [pSize]="'small'"
-              formControlName="emailAddress"
-              placeholder="e.g. jane@acme.com"
-              class="w-full"
-              [class.ng-invalid]="contactForm.get('emailAddress')?.invalid && contactForm.get('emailAddress')?.touched" />
-            @if (contactForm.get('emailAddress')?.invalid && contactForm.get('emailAddress')?.touched) {
-              <small class="field-error">Please enter a valid email address</small>
-            }
+          <div class="email-fields-stack">
+            <div class="form-field-wrapper">
+              <label class="field-label" for="email-address">Email Address</label>
+              <input
+                id="email-address"
+                type="email"
+                pInputText
+                [pSize]="'small'"
+                formControlName="emailAddress"
+                placeholder="e.g. jane@acme.com"
+                class="w-full"
+                [class.ng-invalid]="contactForm.get('emailAddress')?.invalid && contactForm.get('emailAddress')?.touched" />
+              @if (contactForm.get('emailAddress')?.invalid && contactForm.get('emailAddress')?.touched) {
+                <small class="field-error">Please enter a valid email address</small>
+              }
+            </div>
+
+            <div class="form-field-wrapper">
+              <label class="field-label" for="cc-email">CC Email (Optional)</label>
+              <input
+                id="cc-email"
+                type="email"
+                pInputText
+                [pSize]="'small'"
+                formControlName="ccEmail"
+                placeholder="e.g. billing@acme.com"
+                class="w-full"
+                [class.ng-invalid]="contactForm.get('ccEmail')?.invalid && contactForm.get('ccEmail')?.touched" />
+              @if (contactForm.get('ccEmail')?.invalid && contactForm.get('ccEmail')?.touched) {
+                <small class="field-error">Please enter a valid CC email address</small>
+              }
+            </div>
           </div>
         </div>
       </div>

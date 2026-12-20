@@ -67,6 +67,7 @@ export class NewContact implements OnInit {
       firstName: [''],
       lastName: [''],
       emailAddress: ['', [Validators.email]],
+      ccEmail: ['', [Validators.email]],
       taxNumber: [''],
       companyNumber: [''],
       contactStatus: ['ACTIVE'],
@@ -264,6 +265,7 @@ export class NewContact implements OnInit {
     const suffix = formValue.accountNumberSuffix?.trim();
     const payload = {
       ...formValue,
+      ccEmail: formValue.ccEmail?.trim() || null,
       accountNumber: suffix ? `${this.currentPrefix}-${suffix}` : null,
       isTenant,
       counterpartyKey,

@@ -158,6 +158,12 @@
     }
   }
 
+  .email-fields-stack {
+    display: flex;
+    flex-direction: column;
+    gap: 1.25rem;
+  }
+
   .form-field-wrapper {
     display: flex;
     flex-direction: column;
