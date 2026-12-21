@@ -1,10 +1,29 @@
 import { HttpClient, HttpContext } from '@angular/common/http';
 import { inject, Injectable } from '@angular/core';
 import { Observable } from 'rxjs';
-import { ORGANIZATION_CONTACTS, CREATE_CONTACT, CHECK_CONTACT_ACCOUNT_NUMBER, CONTACT_DETAILS } from '../api/contacts';
+import {
+  ORGANIZATION_CONTACTS,
+  CREATE_CONTACT,
+  CHECK_CONTACT_ACCOUNT_NUMBER,
+  CONTACT_DETAILS,
+  IMPORT_CONTACTS_PARSE,
+  IMPORT_CONTACTS_PREVIEW,
+  IMPORT_CONTACTS_COMMIT,
+  IMPORT_CONTACTS_TEMPLATE,
+} from '../api/contacts';
 import { IS_AUTHENTICATED } from '../context/auth.token';
 import { Config, SuccessResponse } from '../models/api_response';
-import { CreateContactRequest, ContactAccountNumberExistsResponse, ContactDetailResponse, UpdateContactRequest } from '../models/contacts';
+import {
+  CreateContactRequest,
+  ContactAccountNumberExistsResponse,
+  ContactDetailResponse,
+  UpdateContactRequest,
+  ContactImportParseResponse,
+  ContactImportPreviewRequest,
+  ContactImportPreviewResponse,
+  ContactImportCommitRequest,
+  ContactImportCommitResponse,
+} from '../models/contacts';
 
 @Injectable({
   providedIn: 'root',
@@ -45,6 +64,45 @@ export class ContactService {
 
   deleteContact(id: string): Observable<Config> {
     return this.http.delete<Config>(CONTACT_DETAILS(id), {
+      context: new HttpContext().set(IS_AUTHENTICATED, true),
+    });
+  }
+
+  parseContactImportFile(
+    file: File,
+    sheetName?: string,
+    headerRowIndex = 1
+  ): Observable<SuccessResponse<ContactImportParseResponse>> {
+    const formData = new FormData();
+    formData.append('file', file);
+    if (sheetName) {
+      formData.append('sheetName', sheetName);
+    }
+    formData.append('headerRowIndex', String(headerRowIndex));
+    return this.http.post<SuccessResponse<ContactImportParseResponse>>(IMPORT_CONTACTS_PARSE, formData, {
+      context: new HttpContext().set(IS_AUTHENTICATED, true),
+    });
+  }
+
+  previewContactImport(
+    request: ContactImportPreviewRequest
+  ): Observable<SuccessResponse<ContactImportPreviewResponse>> {
+    return this.http.post<SuccessResponse<ContactImportPreviewResponse>>(IMPORT_CONTACTS_PREVIEW, request, {
+      context: new HttpContext().set(IS_AUTHENTICATED, true),
+    });
+  }
+
+  commitContactImport(
+    request: ContactImportCommitRequest
+  ): Observable<SuccessResponse<ContactImportCommitResponse>> {
+    return this.http.post<SuccessResponse<ContactImportCommitResponse>>(IMPORT_CONTACTS_COMMIT, request, {
+      context: new HttpContext().set(IS_AUTHENTICATED, true),
+    });
+  }
+
+  downloadContactImportTemplate(): Observable<Blob> {
+    return this.http.get(IMPORT_CONTACTS_TEMPLATE, {
+      responseType: 'blob',
       context: new HttpContext().set(IS_AUTHENTICATED, true),
     });
   }

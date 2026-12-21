@@ -23,6 +23,8 @@
     <jedis.version>7.3.0</jedis.version>
     <springboot.dependencies.version>4.0.5</springboot.dependencies.version>
     <spring-cloud-aws.version>4.0.2</spring-cloud-aws.version>
+    <poi.version>5.4.1</poi.version>
+    <commons-csv.version>1.14.0</commons-csv.version>
   </properties>
   <dependencyManagement>
     <dependencies>
@@ -121,6 +123,16 @@
         <groupId>com.redis.om</groupId>
         <artifactId>redis-om-spring</artifactId>
         <version>${redis-om-spring}</version>
+      </dependency>
+      <dependency>
+        <groupId>org.apache.poi</groupId>
+        <artifactId>poi-ooxml</artifactId>
+        <version>${poi.version}</version>
+      </dependency>
+      <dependency>
+        <groupId>org.apache.commons</groupId>
+        <artifactId>commons-csv</artifactId>
+        <version>${commons-csv.version}</version>
       </dependency>
     </dependencies>
   </dependencyManagement>

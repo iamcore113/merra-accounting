@@ -28,6 +28,12 @@
       color: #64748b;
     }
   }
+
+  .header-actions {
+    display: flex;
+    align-items: center;
+    gap: 0.625rem;
+  }
 }
 
 .contact-table-container {

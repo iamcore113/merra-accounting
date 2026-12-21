@@ -88,4 +88,30 @@ public interface ContactRepository extends JpaRepository<Contact, UUID> {
 			  AND c.excludeFromInvoiceReminders = true
 			""")
 	long countExcludedCustomerContactsByOrganizationId(@org.springframework.data.repository.query.Param("organizationId") UUID organizationId);
+
+	@Query("""
+			SELECT LOWER(c.accountNumber)
+			FROM Contact c
+			WHERE c.organization.id = :organizationId
+			  AND c.accountNumber IS NOT NULL
+			  AND c.accountNumber <> ''
+			""")
+	List<String> findAccountNumbersLowerByOrganizationId(@org.springframework.data.repository.query.Param("organizationId") UUID organizationId);
+
+	@Query("""
+			SELECT LOWER(c.name)
+			FROM Contact c
+			WHERE c.organization.id = :organizationId
+			  AND c.name IS NOT NULL
+			  AND c.name <> ''
+			""")
+	List<String> findNamesLowerByOrganizationId(@org.springframework.data.repository.query.Param("organizationId") UUID organizationId);
+
+	@Query("""
+			SELECT LOWER(c.name)
+			FROM Contact c
+			WHERE c.name IS NOT NULL
+			  AND c.name <> ''
+			""")
+	List<String> findAllNamesLower();
 }

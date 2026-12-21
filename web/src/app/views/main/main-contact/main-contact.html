@@ -5,9 +5,12 @@
       <p class="page-subtitle">View and manage customer and supplier relationships</p>
     </div>
     <div class="header-actions">
-      <a routerLink="/main/contacts/new">
-        <p-button label="New Contact" icon="pi pi-user-plus" [size]="'small'"></p-button>
-      </a>
+      <p-splitbutton
+        label="New Contact"
+        icon="pi pi-user-plus"
+        [model]="newContactMenuItems"
+        [size]="'small'"
+        (onClick)="goToNewContact()"></p-splitbutton>
     </div>
   </div>
 

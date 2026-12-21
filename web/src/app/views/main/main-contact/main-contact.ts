@@ -1,10 +1,12 @@
 import { Component, OnInit, ChangeDetectorRef, inject } from '@angular/core';
 import { CommonModule } from '@angular/common';
-import { RouterModule } from '@angular/router';
+import { Router, RouterModule } from '@angular/router';
 import { TableModule } from 'primeng/table';
 import { CheckboxModule } from 'primeng/checkbox';
 import { FormsModule } from '@angular/forms';
 import { ButtonModule } from 'primeng/button';
+import { SplitButtonModule } from 'primeng/splitbutton';
+import { MenuItem } from 'primeng/api';
 import { InputTextModule } from 'primeng/inputtext';
 import { IconFieldModule } from 'primeng/iconfield';
 import { InputIconModule } from 'primeng/inputicon';
@@ -38,6 +40,7 @@ export interface ContactTableRow {
     CheckboxModule,
     FormsModule,
     ButtonModule,
+    SplitButtonModule,
     InputTextModule,
     IconFieldModule,
     InputIconModule,
@@ -50,7 +53,21 @@ export interface ContactTableRow {
 })
 export class MainContact implements OnInit {
   private readonly contactService = inject(ContactService);
+  private readonly router = inject(Router);
   private readonly cdr = inject(ChangeDetectorRef);
+
+  readonly newContactMenuItems: MenuItem[] = [
+    {
+      label: 'Create Contact',
+      icon: 'pi pi-user-plus',
+      command: () => this.goToNewContact(),
+    },
+    {
+      label: 'Import',
+      icon: 'pi pi-upload',
+      command: () => this.goToImportContacts(),
+    },
+  ];
 
   searchQuery = '';
   selectedContacts: ContactTableRow[] = [];
@@ -119,6 +136,14 @@ export class MainContact implements OnInit {
 
   get tableData(): ContactTableRow[] {
     return this.isLoading ? this.skeletonRows : this.filteredContacts;
+  }
+
+  goToNewContact(): void {
+    this.router.navigate(['/main/contacts/new']);
+  }
+
+  goToImportContacts(): void {
+    this.router.navigate(['/main/contacts/import']);
   }
 
   getStatusSeverity(status: string): 'secondary' | 'info' | 'success' | 'warn' | 'danger' | 'contrast' {

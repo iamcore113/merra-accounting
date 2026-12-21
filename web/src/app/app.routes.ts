@@ -117,6 +117,11 @@ export const routes: Routes = [
         title: 'MERRA - New Contact'
       },
       {
+        path: 'contacts/import',
+        loadComponent: () => import('./views/main/main-contact/import-contacts/import-contacts').then(m => m.ImportContacts),
+        title: 'MERRA - Import Contacts'
+      },
+      {
         path: 'contacts/:id',
         loadComponent: () => import('./views/main/main-contact/contact-detail/contact-detail').then(m => m.ContactDetail),
         title: 'MERRA - Contact Details'
