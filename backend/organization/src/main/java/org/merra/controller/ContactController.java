@@ -18,6 +18,7 @@ import org.merra.dto.ContactImportPreviewRequest;
 import org.merra.dto.ContactImportPreviewResponse;
 import org.merra.dto.ContactResponse;
 import org.merra.dto.ContactsByOrganizationResponse;
+import org.merra.dto.ContactsPageResponse;
 import org.merra.dto.NewContactrequest;
 import org.merra.dto.UpdateContactRequest;
 import org.merra.services.ContactImportService;
@@ -70,6 +71,20 @@ public class ContactController {
 		response.setSuccess(true);
 		response.setResponse(HttpStatus.OK);
 		response.setData(contacts);
+		return ResponseEntity.ok(response);
+	}
+
+	@PreAuthorize("hasAuthority('CONTACT_READ')")
+	@GetMapping("paged")
+	public ResponseEntity<ApiResponse<ContactsPageResponse>> contactsPaged(
+			@RequestParam(value = "page", defaultValue = "0") int page,
+			@RequestParam(value = "size", defaultValue = "10") int size,
+			@RequestParam(value = "search", required = false) String search) {
+		ContactsPageResponse paged = contactService.getContactsPage(page, size, search);
+		ApiResponse<ContactsPageResponse> response = new ApiResponse<>();
+		response.setSuccess(true);
+		response.setResponse(HttpStatus.OK);
+		response.setData(paged);
 		return ResponseEntity.ok(response);
 	}
 

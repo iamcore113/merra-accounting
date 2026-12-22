@@ -18,6 +18,14 @@ export interface ContactsByOrganizationResponse {
 
 export type ContactsByOrganizationList = ContactsByOrganizationResponse[];
 
+export interface ContactsPageResponse {
+	items: ContactsByOrganizationResponse[];
+	totalElements: number;
+	totalPages: number;
+	page: number;
+	size: number;
+}
+
 export interface CreateContactRequest {
 	name: string;
 	firstName?: string;

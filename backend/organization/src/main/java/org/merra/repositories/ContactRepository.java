@@ -6,8 +6,11 @@ import java.util.UUID;
 
 import org.merra.entities.Contact;
 import org.merra.repositories.projections.ContactsByOrganizationSelection;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 
 public interface ContactRepository extends JpaRepository<Contact, UUID> {
 	// Contact status
@@ -43,6 +46,54 @@ public interface ContactRepository extends JpaRepository<Contact, UUID> {
 				o.id = :organizationId
 			""")
 	List<ContactsByOrganizationSelection> findContactsByOrganizationId(UUID organizationId);
+
+	@Query(
+			value = """
+					SELECT
+						o.displayName AS organizationName,
+						c.id AS id,
+						c.name AS name,
+						c.accountNumber AS accountNumber,
+						c.emailAddress AS emailAddress,
+						c.ccEmail AS ccEmail,
+						c.isSupplier AS isSupplier,
+						c.isCustomer AS isCustomer,
+						c.contactStatus AS contactStatus,
+						c.isTenant AS isTenant,
+						cp.id AS counterPartyId,
+						cp.displayName AS counterPartyName,
+						c.counterpartyKey AS counterpartyKey,
+						c.excludeFromInvoiceReminders AS excludeFromInvoiceReminders
+					FROM Contact c
+					JOIN c.organization o
+					LEFT JOIN c.counterParty cp
+					WHERE o.id = :organizationId
+					  AND (
+						:searchPattern = ''
+						OR LOWER(c.name) LIKE :searchPattern
+						OR LOWER(COALESCE(c.accountNumber, '')) LIKE :searchPattern
+						OR LOWER(COALESCE(c.emailAddress, '')) LIKE :searchPattern
+						OR LOWER(COALESCE(c.ccEmail, '')) LIKE :searchPattern
+					  )
+					ORDER BY LOWER(c.name) ASC
+					""",
+			countQuery = """
+					SELECT COUNT(c)
+					FROM Contact c
+					JOIN c.organization o
+					WHERE o.id = :organizationId
+					  AND (
+						:searchPattern = ''
+						OR LOWER(c.name) LIKE :searchPattern
+						OR LOWER(COALESCE(c.accountNumber, '')) LIKE :searchPattern
+						OR LOWER(COALESCE(c.emailAddress, '')) LIKE :searchPattern
+						OR LOWER(COALESCE(c.ccEmail, '')) LIKE :searchPattern
+					  )
+					""")
+	Page<ContactsByOrganizationSelection> findContactsByOrganizationIdPaged(
+			@Param("organizationId") UUID organizationId,
+			@Param("searchPattern") String searchPattern,
+			Pageable pageable);
 
 	@Query("""
 			SELECT COUNT(c) > 0

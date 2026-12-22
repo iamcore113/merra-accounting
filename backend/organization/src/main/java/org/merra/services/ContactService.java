@@ -1,12 +1,14 @@
 package org.merra.services;
 
 import java.util.List;
+import java.util.Locale;
 import java.util.UUID;
 
 import org.merra.dto.CompleteContactRequest;
 import org.merra.dto.ContactDetailResponse;
 import org.merra.dto.ContactResponse;
 import org.merra.dto.ContactsByOrganizationResponse;
+import org.merra.dto.ContactsPageResponse;
 import org.merra.dto.NewContactrequest;
 import org.merra.dto.ResolveNetworkKeyResponse;
 import org.merra.dto.UpdateContactRequest;
@@ -21,6 +23,9 @@ import org.merra.repositories.UserWorkspaceStateRepository;
 import org.merra.repositories.projections.ContactsByOrganizationSelection;
 import org.merra.security.OrganizationAccessGuard;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.validation.annotation.Validated;
 
@@ -199,6 +204,43 @@ public class ContactService {
 		List<ContactsByOrganizationSelection> contactsByOrganization = contactRepository
 				.findContactsByOrganizationId(organizationId);
 		return contactMapper.toContactsByOrganizationSelections(contactsByOrganization);
+	}
+
+	/**
+	 * Retrieves a paginated slice of contacts for the current organization,
+	 * optionally filtered by name, account number, email, or CC email.
+	 */
+	public ContactsPageResponse getContactsPage(int page, int size, String search) {
+		final UUID organizationId = userWorkspaceStateRepository.findCurrentOrganizationByPrincipal()
+				.orElseThrow(() -> new EntityNotFoundException(OrganizationExceptions.NOT_FOUND_CURRENT_ORGANIZATION))
+				.getId();
+
+		if (organizationId == null) {
+			throw new IllegalStateException("Organization tenant ID is not set in the context");
+		}
+		if (!organizationRepository.existsById(organizationId)) {
+			throw new EntityNotFoundException(OrganizationExceptions.NOT_FOUND_ORGANIZATION);
+		}
+
+		int safePage = Math.max(0, page);
+		int safeSize = Math.min(Math.max(1, size), 100);
+		String searchPattern = (search != null && !search.isBlank())
+				? "%" + search.trim().toLowerCase(Locale.ROOT) + "%"
+				: "";
+
+		Pageable pageable = PageRequest.of(safePage, safeSize);
+		Page<ContactsByOrganizationSelection> pageResult = contactRepository
+				.findContactsByOrganizationIdPaged(organizationId, searchPattern, pageable);
+
+		List<ContactsByOrganizationResponse> items = contactMapper
+				.toContactsByOrganizationSelections(pageResult.getContent());
+
+		return new ContactsPageResponse(
+				items,
+				pageResult.getTotalElements(),
+				pageResult.getTotalPages(),
+				pageResult.getNumber(),
+				pageResult.getSize());
 	}
 
 	public ContactDetailResponse getContactById(UUID contactId) {

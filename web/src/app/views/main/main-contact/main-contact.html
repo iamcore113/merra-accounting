@@ -22,7 +22,8 @@
           pInputText
           [pSize]="'small'"
           type="text"
-          [(ngModel)]="searchQuery"
+          [ngModel]="searchQuery"
+          (ngModelChange)="onSearchChange($event)"
           placeholder="Search contacts..."
           class="search-input" />
       </p-iconfield>
@@ -30,7 +31,7 @@
         @if (isLoading) {
           <span>Loading contacts...</span>
         } @else {
-          <span>{{ filteredContacts.length }} contact{{ filteredContacts.length === 1 ? '' : 's' }}</span>
+          <span>{{ totalRecords }} contact{{ totalRecords === 1 ? '' : 's' }}</span>
         }
       </div>
     </div>
@@ -39,6 +40,15 @@
       [value]="tableData"
       [(selection)]="selectedContacts"
       dataKey="id"
+      [lazy]="true"
+      [paginator]="true"
+      [rows]="pageSize"
+      [first]="first"
+      [totalRecords]="totalRecords"
+      [rowsPerPageOptions]="rowsPerPageOptions"
+      [showCurrentPageReport]="true"
+      currentPageReportTemplate="Showing {first} to {last} of {totalRecords} contacts"
+      (onLazyLoad)="onLazyLoad($event)"
       [size]="'small'"
       styleClass="p-datatable-sm contacts-table"
       responsiveLayout="scroll">

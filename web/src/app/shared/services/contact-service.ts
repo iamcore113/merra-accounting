@@ -3,6 +3,7 @@ import { inject, Injectable } from '@angular/core';
 import { Observable } from 'rxjs';
 import {
   ORGANIZATION_CONTACTS,
+  ORGANIZATION_CONTACTS_PAGED,
   CREATE_CONTACT,
   CHECK_CONTACT_ACCOUNT_NUMBER,
   CONTACT_DETAILS,
@@ -18,6 +19,7 @@ import {
   ContactAccountNumberExistsResponse,
   ContactDetailResponse,
   UpdateContactRequest,
+  ContactsPageResponse,
   ContactImportParseResponse,
   ContactImportPreviewRequest,
   ContactImportPreviewResponse,
@@ -33,6 +35,24 @@ export class ContactService {
 
   getAllContacts(): Observable<Config> {
     return this.http.get<Config>(ORGANIZATION_CONTACTS, {
+      context: new HttpContext().set(IS_AUTHENTICATED, true),
+    });
+  }
+
+  getContactsPaged(
+    page = 0,
+    size = 10,
+    search = ''
+  ): Observable<SuccessResponse<ContactsPageResponse>> {
+    const params: Record<string, string> = {
+      page: String(page),
+      size: String(size),
+    };
+    if (search && search.trim()) {
+      params['search'] = search.trim();
+    }
+    return this.http.get<SuccessResponse<ContactsPageResponse>>(ORGANIZATION_CONTACTS_PAGED, {
+      params,
       context: new HttpContext().set(IS_AUTHENTICATED, true),
     });
   }

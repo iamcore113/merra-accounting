@@ -1,4 +1,5 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { provideRouter } from '@angular/router';
 import { of } from 'rxjs';
 import { provideHttpClient } from '@angular/common/http';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
@@ -12,29 +13,36 @@ describe('MainContact', () => {
   let mockContactService: jasmine.SpyObj<ContactService>;
 
   beforeEach(async () => {
-    mockContactService = jasmine.createSpyObj('ContactService', ['getAllContacts']);
-    mockContactService.getAllContacts.and.returnValue(
+    mockContactService = jasmine.createSpyObj('ContactService', ['getContactsPaged']);
+    mockContactService.getContactsPaged.and.returnValue(
       of({
         success: true,
         message: 'Success',
         response: 200,
-        data: [
-          {
-            contactId: 'c-1',
-            contactName: 'Acme Corp',
-            accountNumber: 'ACC-001',
-            emailAddress: 'acme@example.com',
-            isSupplier: true,
-            isCustomer: false,
-            status: 'ACTIVE',
-          },
-        ],
+        data: {
+          items: [
+            {
+              contactId: 'c-1',
+              contactName: 'Acme Corp',
+              accountNumber: 'ACC-001',
+              emailAddress: 'acme@example.com',
+              isSupplier: true,
+              isCustomer: false,
+              status: 'ACTIVE',
+            },
+          ],
+          totalElements: 25,
+          totalPages: 3,
+          page: 0,
+          size: 10,
+        },
       })
     );
 
     await TestBed.configureTestingModule({
       imports: [MainContact],
       providers: [
+        provideRouter([]),
         provideHttpClient(),
         provideHttpClientTesting(),
         { provide: ContactService, useValue: mockContactService },
@@ -50,13 +58,13 @@ describe('MainContact', () => {
     expect(component).toBeTruthy();
   });
 
-  it('should load contacts from ContactService on init and stop loading', () => {
-    expect(mockContactService.getAllContacts).toHaveBeenCalled();
+  it('should load the first 10 contacts via ContactService on init', () => {
+    expect(mockContactService.getContactsPaged).toHaveBeenCalledWith(0, 10, '');
     expect(component.isLoading).toBeFalse();
     expect(component.contacts.length).toBe(1);
+    expect(component.totalRecords).toBe(25);
+    expect(component.pageSize).toBe(10);
     expect(component.contacts[0].name).toBe('Acme Corp');
-    expect(component.contacts[0].accountNumber).toBe('ACC-001');
-    expect(component.contacts[0].emailAddress).toBe('acme@example.com');
   });
 
   it('should display skeleton rows when isLoading is true', () => {
@@ -65,17 +73,9 @@ describe('MainContact', () => {
     expect(component.tableData[0].id).toBe('skeleton-0');
   });
 
-  it('should filter contacts by name, account number, or email', () => {
-    component.searchQuery = 'acme';
-    expect(component.filteredContacts.length).toBe(1);
-
-    component.searchQuery = 'ACC-001';
-    expect(component.filteredContacts.length).toBe(1);
-
-    component.searchQuery = 'example.com';
-    expect(component.filteredContacts.length).toBe(1);
-
-    component.searchQuery = 'nonexistent';
-    expect(component.filteredContacts.length).toBe(0);
+  it('should request next page when onLazyLoad fires', () => {
+    mockContactService.getContactsPaged.calls.reset();
+    component.onLazyLoad({ first: 10, rows: 10 });
+    expect(mockContactService.getContactsPaged).toHaveBeenCalledWith(1, 10, '');
   });
 });
