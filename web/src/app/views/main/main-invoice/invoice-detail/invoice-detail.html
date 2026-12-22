@@ -79,31 +79,37 @@
             pTooltip="Open standard A4 document preview">
           </p-button>
 
-          <p-button
-            label="Change Status"
-            icon="pi pi-sync"
-            [outlined]="true"
-            [size]="'small'"
-            (onClick)="openChangeStatusDialog()"
-            pTooltip="Quickly transition invoice status">
-          </p-button>
+          @if (canChangeStatus) {
+            <p-button
+              label="Change Status"
+              icon="pi pi-sync"
+              [outlined]="true"
+              [size]="'small'"
+              (onClick)="openChangeStatusDialog()"
+              pTooltip="Advance invoice status">
+            </p-button>
+          }
 
-          <p-button
-            label="Edit"
-            icon="pi pi-pencil"
-            [size]="'small'"
-            (onClick)="startEditing()"
-            pTooltip="Edit invoice details, dates, and line items">
-          </p-button>
+          @if (canEdit) {
+            <p-button
+              label="Edit"
+              icon="pi pi-pencil"
+              [size]="'small'"
+              (onClick)="startEditing()"
+              pTooltip="Edit invoice details, dates, and line items">
+            </p-button>
+          }
 
-          <p-button
-            icon="pi pi-trash"
-            severity="danger"
-            [text]="true"
-            [size]="'small'"
-            (onClick)="confirmDelete()"
-            pTooltip="Delete invoice">
-          </p-button>
+          @if (canDelete) {
+            <p-button
+              icon="pi pi-trash"
+              severity="danger"
+              [text]="true"
+              [size]="'small'"
+              (onClick)="confirmDelete()"
+              pTooltip="Delete draft invoice">
+            </p-button>
+          }
         } @else {
           <p-button
             label="Cancel"
@@ -149,13 +155,6 @@
             </p-button>
           } @else if (invoice?.status === 'SUBMITTED') {
             <p-button
-              label="Revert to Draft"
-              icon="pi pi-undo"
-              [size]="'small'"
-              [text]="true"
-              (onClick)="applyStatusChange('DRAFT')">
-            </p-button>
-            <p-button
               label="Approve & Authorise"
               icon="pi pi-check-circle"
               [size]="'small'"
@@ -179,23 +178,8 @@
             </p-button>
           } @else if (invoice?.status === 'PAID') {
             <span class="paid-badge"><i class="pi pi-check"></i> Paid in full</span>
-            <p-button
-              label="Void"
-              icon="pi pi-ban"
-              severity="danger"
-              [text]="true"
-              [size]="'small'"
-              (onClick)="applyStatusChange('VOIDED')">
-            </p-button>
           } @else if (invoice?.status === 'VOIDED') {
-            <span class="voided-badge"><i class="pi pi-ban"></i> Voided transaction</span>
-            <p-button
-              label="Reopen as Draft"
-              icon="pi pi-refresh"
-              [text]="true"
-              [size]="'small'"
-              (onClick)="applyStatusChange('DRAFT')">
-            </p-button>
+            <span class="voided-badge"><i class="pi pi-ban"></i> Voided — cancelled &amp; preserved for audit</span>
           }
         </div>
       </div>
@@ -317,8 +301,16 @@
           </p-table>
         </div>
 
-        <!-- Financial Summary -->
-        <div class="financial-summary-wrap">
+        <!-- Financial Summary & Customer Note -->
+        <div class="financial-summary-wrap" [class.has-note]="!!invoice?.note">
+          @if (invoice?.note) {
+            <div class="customer-note-box">
+              <div class="note-box-title">
+                <i class="pi pi-comment"></i> Customer Note
+              </div>
+              <p class="note-box-content">{{ invoice?.note }}</p>
+            </div>
+          }
           <div class="totals-box">
             <div class="total-row">
               <span class="t-label">Subtotal:</span>
@@ -466,7 +458,7 @@
             <div class="form-group">
               <label class="form-label">Status <span class="required">*</span></label>
               <p-select
-                [options]="statusOptions"
+                [options]="editableStatusOptions"
                 formControlName="status"
                 optionLabel="label"
                 optionValue="value"
@@ -512,6 +504,19 @@
                 placeholder="e.g. PO-98402"
                 [pSize]="'small'"
                 class="w-full" />
+            </div>
+
+            <!-- Customer Note Field -->
+            <div class="form-group col-span-2">
+              <label class="form-label">Customer Note / Message</label>
+              <textarea
+                pTextarea
+                formControlName="note"
+                rows="3"
+                maxlength="2000"
+                class="w-full note-textarea">
+              </textarea>
+              <small class="note-char-count">{{ (editForm.get('note')?.value?.length || 0) }} / 2000</small>
             </div>
           </div>
 
@@ -882,7 +887,7 @@
     <div class="status-dialog-body py-2">
       <label class="form-label mb-2 block">Select New Status</label>
       <p-select
-        [options]="statusOptions"
+        [options]="allowedNextStatusOptions"
         [(ngModel)]="selectedNewStatus"
         optionLabel="label"
         optionValue="value"

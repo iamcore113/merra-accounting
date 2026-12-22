@@ -27,6 +27,7 @@ public record InvoiceDetailResponse(
 		String lineAmountTypes,
 		String status,
 		String reference,
+		String note,
 		Double subTotal,
 		BigDecimal totalTax,
 		BigDecimal grandTotal,

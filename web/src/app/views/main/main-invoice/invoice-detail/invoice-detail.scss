@@ -334,7 +334,45 @@
 .financial-summary-wrap {
   display: flex;
   justify-content: flex-end;
+  align-items: flex-start;
+  gap: 1.5rem;
+  flex-wrap: wrap;
   margin-top: 1.25rem;
+
+  &.has-note {
+    justify-content: space-between;
+  }
+
+  .customer-note-box {
+    flex: 1;
+    min-width: 260px;
+    max-width: 560px;
+    background: #f8fafc;
+    border: 1px solid #e2e8f0;
+    border-radius: 6px;
+    padding: 0.875rem 1.125rem;
+
+    .note-box-title {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.4rem;
+      font-size: 0.75rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: #475569;
+      margin-bottom: 0.45rem;
+    }
+
+    .note-box-content {
+      margin: 0;
+      font-size: 0.875rem;
+      color: #334155;
+      line-height: 1.5;
+      white-space: pre-wrap;
+      word-break: break-word;
+    }
+  }
 
   .totals-box {
     width: 320px;
@@ -436,6 +474,18 @@
       .error-text {
         color: #dc2626;
         font-size: 0.75rem;
+      }
+
+      .note-textarea {
+        font-size: 0.8125rem;
+        resize: vertical;
+        min-height: 76px;
+      }
+
+      .note-char-count {
+        font-size: 0.7rem;
+        color: #94a3b8;
+        text-align: right;
       }
     }
   }

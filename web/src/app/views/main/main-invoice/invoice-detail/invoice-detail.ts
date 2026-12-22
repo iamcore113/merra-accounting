@@ -10,6 +10,7 @@ import { TableModule } from 'primeng/table';
 import { Select, SelectModule } from 'primeng/select';
 import { DatePickerModule } from 'primeng/datepicker';
 import { InputTextModule } from 'primeng/inputtext';
+import { TextareaModule } from 'primeng/textarea';
 import { DialogModule } from 'primeng/dialog';
 import { MessageService } from 'primeng/api';
 
@@ -76,6 +77,7 @@ export interface ContactOption {
     SelectModule,
     DatePickerModule,
     InputTextModule,
+    TextareaModule,
     DialogModule,
   ],
   templateUrl: './invoice-detail.html',
@@ -134,6 +136,42 @@ export class InvoiceDetail implements OnInit {
     { label: 'Paid', value: 'PAID' },
     { label: 'Voided', value: 'VOIDED' },
   ];
+
+  private static readonly ALLOWED_NEXT_STATUSES: Record<string, string[]> = {
+    DRAFT: ['SUBMITTED', 'AUTHORISED'],
+    SUBMITTED: ['AUTHORISED'],
+    AUTHORISED: ['PAID', 'VOIDED'],
+    APPROVED: ['PAID', 'VOIDED'],
+    PAID: [],
+    VOIDED: [],
+    DELETED: [],
+  };
+
+  get canEdit(): boolean {
+    const s = this.invoice?.status?.toUpperCase();
+    return s === 'DRAFT' || s === 'SUBMITTED' || s === 'AUTHORISED' || s === 'APPROVED';
+  }
+
+  get canDelete(): boolean {
+    const s = this.invoice?.status?.toUpperCase();
+    return s === 'DRAFT' || s === 'SUBMITTED';
+  }
+
+  get allowedNextStatusOptions(): { label: string; value: string }[] {
+    const s = this.invoice?.status?.toUpperCase() || '';
+    const allowed = InvoiceDetail.ALLOWED_NEXT_STATUSES[s] ?? [];
+    return this.statusOptions.filter((opt) => allowed.includes(opt.value));
+  }
+
+  get editableStatusOptions(): { label: string; value: string }[] {
+    const current = this.invoice?.status?.toUpperCase() || '';
+    const allowed = new Set([current, ...(InvoiceDetail.ALLOWED_NEXT_STATUSES[current] ?? [])]);
+    return this.statusOptions.filter((opt) => allowed.has(opt.value));
+  }
+
+  get canChangeStatus(): boolean {
+    return this.allowedNextStatusOptions.length > 0;
+  }
 
   accountOptions = [
     { label: 'Sales Revenue (400)', value: '400' },
@@ -258,6 +296,7 @@ export class InvoiceDetail implements OnInit {
       dueDate: [new Date(), Validators.required],
       status: ['DRAFT', Validators.required],
       reference: [''],
+      note: ['', Validators.maxLength(2000)],
     });
 
     this.editForm.get('lineAmountType')?.valueChanges.subscribe(() => {
@@ -394,6 +433,7 @@ export class InvoiceDetail implements OnInit {
       dueDate: inv.dueDate ? new Date(inv.dueDate) : new Date(),
       status: inv.status || 'DRAFT',
       reference: inv.reference || '',
+      note: inv.note || '',
     });
 
     this.editableLineItems = (inv.lineItems || []).map((li: InvoiceLineItemDetail) => ({
@@ -423,7 +463,7 @@ export class InvoiceDetail implements OnInit {
   }
 
   startEditing(): void {
-    if (!this.invoice) return;
+    if (!this.invoice || !this.canEdit) return;
     this.populateFormWithInvoice(this.invoice);
     this.isEditing = true;
   }
@@ -645,6 +685,7 @@ export class InvoiceDetail implements OnInit {
       status: this.editForm.get('status')?.value || 'DRAFT',
       taxEligible: true,
       reference: this.editForm.get('reference')?.value?.trim() || '',
+      note: this.editForm.get('note')?.value?.trim() || null,
       invoiceNumber: this.invoice.invoiceNumber,
       lineItems: this.editableLineItems.map((item) => ({
         lineItemId: item.lineItemId || null,
@@ -692,8 +733,8 @@ export class InvoiceDetail implements OnInit {
 
   // Quick Status Actions
   openChangeStatusDialog(): void {
-    if (!this.invoice) return;
-    this.selectedNewStatus = this.invoice.status;
+    if (!this.invoice || !this.canChangeStatus) return;
+    this.selectedNewStatus = this.allowedNextStatusOptions[0]?.value || '';
     this.showStatusDialog = true;
   }
 
@@ -739,6 +780,7 @@ export class InvoiceDetail implements OnInit {
 
   // Delete Action
   confirmDelete(): void {
+    if (!this.canDelete) return;
     this.showDeleteDialog = true;
   }
 

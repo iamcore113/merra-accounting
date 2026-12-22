@@ -592,6 +592,24 @@
   font-family: monospace;
 }
 
+.skeleton-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+}
+
+.skeleton-stack-sm {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+}
+
+.skeleton-align-end {
+  display: flex;
+  justify-content: flex-end;
+  align-items: flex-end;
+}
+
 /* Print Media Styles */
 @media print {
   /* Hide all UI elements outside the invoice canvas */

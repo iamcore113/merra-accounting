@@ -1,0 +1,16 @@
+<databaseChangeLog
+    xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+    xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+    xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+        http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+
+    <!-- Drop leftover gross_amount column from app.journal_line (ignored by earlier dropColumn with child <column>) -->
+    <changeSet id="20261222-drop-leftover-gross-amount-journal-line" author="antigravity">
+        <preConditions onFail="MARK_RAN">
+            <columnExists schemaName="app" tableName="journal_line" columnName="gross_amount"/>
+        </preConditions>
+
+        <dropColumn schemaName="app" tableName="journal_line" columnName="gross_amount"/>
+    </changeSet>
+
+</databaseChangeLog>

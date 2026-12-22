@@ -83,6 +83,13 @@
           (click)="setStatus('PAID')">
           Paid
         </button>
+        <button
+          type="button"
+          class="tab-btn"
+          [class.active]="selectedStatus === 'VOIDED'"
+          (click)="setStatus('VOIDED')">
+          Voided
+        </button>
       </div>
 
       <p-iconfield iconPosition="left" class="search-box">

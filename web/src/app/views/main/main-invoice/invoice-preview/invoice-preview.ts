@@ -1,10 +1,11 @@
-import { Component, Input, OnInit, inject } from '@angular/core';
+import { Component, Input, OnInit, ChangeDetectorRef, inject } from '@angular/core';
 import { CommonModule, Location } from '@angular/common';
 import { ActivatedRoute, Router, RouterModule } from '@angular/router';
 import { ButtonModule } from 'primeng/button';
 import { TagModule } from 'primeng/tag';
 import { TooltipModule } from 'primeng/tooltip';
 import { TableModule } from 'primeng/table';
+import { SkeletonModule } from 'primeng/skeleton';
 import { InvoiceService } from '../../../../shared/services/invoice-service';
 import { InvoiceDetailResponse } from '../../../../shared/models/invoice';
 
@@ -65,7 +66,8 @@ export interface InvoicePreviewData {
     ButtonModule,
     TagModule,
     TooltipModule,
-    TableModule
+    TableModule,
+    SkeletonModule
   ],
   templateUrl: './invoice-preview.html',
   styleUrl: './invoice-preview.scss',
@@ -75,9 +77,13 @@ export class InvoicePreview implements OnInit {
   private readonly router = inject(Router);
   private readonly location = inject(Location);
   private readonly invoiceService = inject(InvoiceService);
+  private readonly cdr = inject(ChangeDetectorRef);
 
   @Input() invoice?: InvoicePreviewData;
   @Input() isModal = false;
+
+  isLoading = false;
+  readonly skeletonRows = [1, 2, 3];
 
   readonly defaultSampleInvoice: InvoicePreviewData = {
     id: 'inv-preview-default',
@@ -162,8 +168,10 @@ export class InvoicePreview implements OnInit {
     // Check route parameter :id
     const invoiceId = this.route.snapshot.paramMap.get('id');
     if (invoiceId) {
+      this.isLoading = true;
       this.invoiceService.getInvoiceById(invoiceId).subscribe({
         next: (res) => {
+          this.isLoading = false;
           if (res.success && res.data) {
             const d = res.data;
             this.invoice = {
@@ -201,14 +209,17 @@ export class InvoicePreview implements OnInit {
               subTotal: d.subTotal || 0,
               totalTax: Number(d.totalTax) || 0,
               grandTotal: Number(d.grandTotal) || 0,
-              notes: 'Payment is due within agreed terms. Please quote invoice number upon remittance.'
+              notes: d.note?.trim() || 'Payment is due within agreed terms. Please quote invoice number upon remittance.'
             };
           } else {
             this.invoice = this.findFallbackInvoiceById(invoiceId);
           }
+          this.cdr.markForCheck();
         },
         error: () => {
+          this.isLoading = false;
           this.invoice = this.findFallbackInvoiceById(invoiceId);
+          this.cdr.markForCheck();
         }
       });
       return;

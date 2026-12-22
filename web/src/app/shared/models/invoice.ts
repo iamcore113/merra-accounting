@@ -72,6 +72,7 @@ export interface InvoiceDetailResponse {
 	lineAmountTypes?: string;
 	status: string;
 	reference?: string;
+	note?: string;
 	subTotal: number;
 	totalTax: number;
 	grandTotal: number;

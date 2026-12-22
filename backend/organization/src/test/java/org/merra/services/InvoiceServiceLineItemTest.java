@@ -167,13 +167,15 @@ class InvoiceServiceLineItemTest {
 				"DRAFT",
 				true,
 				"PO-100",
-				null);
+				null,
+				"Thank you for your business! Please remit within 15 days.");
 
 		invoiceService.createNewInvoiceObject(request);
 
 		verify(invoiceRepository).save(invoiceCaptor.capture());
 		Invoice saved = invoiceCaptor.getValue();
 
+		assertThat(saved.getNote()).isEqualTo("Thank you for your business! Please remit within 15 days.");
 		assertThat(saved.getLineItems()).hasSize(1);
 		InvoiceLineItemEmb snapshot = saved.getLineItems().get(0);
 		assertThat(snapshot.getLineItemId()).isEqualTo(catalogItemId);
@@ -271,6 +273,7 @@ class InvoiceServiceLineItemTest {
 		invoice.setDate(LocalDate.now());
 		invoice.setDueDate(LocalDate.now().plusDays(30));
 		invoice.setStatus("DRAFT");
+		invoice.setNote("Custom customer message");
 		invoice.setLineAmountTypes("EXCLUSIVE");
 		invoice.setSubTotal(270.00);
 		invoice.setTotalTax(BigDecimal.ZERO);
@@ -296,6 +299,7 @@ class InvoiceServiceLineItemTest {
 
 		InvoiceDetailResponse detail = invoiceService.getInvoiceDetail(invoiceId);
 
+		assertThat(detail.note()).isEqualTo("Custom customer message");
 		assertThat(detail.lineItems()).hasSize(1);
 		InvoiceDetailResponse.LineItemDetail row = detail.lineItems().get(0);
 		assertThat(row.lineItemId()).isEqualTo(catalogItemId);

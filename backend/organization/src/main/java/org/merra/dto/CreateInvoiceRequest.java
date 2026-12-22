@@ -13,6 +13,7 @@ import jakarta.validation.constraints.DecimalMin;
 import jakarta.validation.constraints.Digits;
 import jakarta.validation.constraints.FutureOrPresent;
 import jakarta.validation.constraints.Pattern;
+import jakarta.validation.constraints.Size;
 
 @ValidateInvoice
 public record CreateInvoiceRequest(
@@ -25,7 +26,22 @@ public record CreateInvoiceRequest(
 		String status,
 		Boolean taxEligible,
 		String reference,
-		String invoiceNumber) {
+		String invoiceNumber,
+		@Size(max = 2000, message = "Note must not exceed 2000 characters.") String note) {
+	public CreateInvoiceRequest(
+			UUID invoiceType,
+			UUID contact,
+			String lineAmountType,
+			List<LineItems> lineItems,
+			LocalDate date,
+			LocalDate dueDate,
+			String status,
+			Boolean taxEligible,
+			String reference,
+			String invoiceNumber) {
+		this(invoiceType, contact, lineAmountType, lineItems, date, dueDate, status, taxEligible, reference,
+				invoiceNumber, null);
+	}
 	public CreateInvoiceRequest {
 		if (lineItems == null || lineItems.isEmpty()) {
 			throw new IllegalArgumentException("lineItems component cannot be empty.");

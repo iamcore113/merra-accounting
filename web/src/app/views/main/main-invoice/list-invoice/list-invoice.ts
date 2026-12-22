@@ -80,7 +80,7 @@ export class ListInvoice implements OnInit {
       }
       if (params['status']) {
         const s = params['status'].toUpperCase();
-        if (['DRAFT', 'APPROVED', 'PAID', 'ALL'].includes(s)) {
+        if (['DRAFT', 'APPROVED', 'PAID', 'VOIDED', 'ALL'].includes(s)) {
           this.selectedStatus = s;
         }
       }

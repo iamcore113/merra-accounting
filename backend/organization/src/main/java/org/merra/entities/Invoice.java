@@ -83,6 +83,9 @@ public class Invoice extends TenantAuditableEntity {
 	@Column(name = "reference")
 	private String reference;
 
+	@Column(name = "note", columnDefinition = "text")
+	private String note;
+
 	@Column(name = "sub_total", nullable = false)
 	@NotNull(message = "subTotal cannot be null.")
 	private Double subTotal;
@@ -232,6 +235,14 @@ public class Invoice extends TenantAuditableEntity {
 
 	public void setReference(String reference) {
 		this.reference = reference;
+	}
+
+	public String getNote() {
+		return note;
+	}
+
+	public void setNote(String note) {
+		this.note = note;
 	}
 
 	public Double getSubTotal() {

@@ -271,9 +271,10 @@ public class InvoiceService {
 			}
 		}
 
-		// Set resolved invoice number and optional reference
+		// Set resolved invoice number, optional reference, and optional customer note
 		invoice.setInvoiceNumber(invoiceNumber);
 		invoice.setReference(request.reference());
+		invoice.setNote(request.note() != null && !request.note().isBlank() ? request.note().trim() : null);
 
 		// Persist the invoice entity to the database
 		Invoice savedInvoice = invoiceRepository.save(invoice);
@@ -307,12 +308,80 @@ public class InvoiceService {
 	 */
 	private void setInvoiceActions(Invoice invoice, @NotNull String status) {
 		InvoiceActionsEmb invoiceActions = new InvoiceActionsEmb();
-		if (status.equalsIgnoreCase(InvoiceConstants.INVOICE_STATUS_DRAFT)) {
-			invoiceActions.setDelete(true);
-			invoiceActions.setEdit(true);
-		}
+		String normalized = normalizeStatus(status);
+		boolean isPreAuthorised = InvoiceConstants.INVOICE_STATUS_DRAFT.equals(normalized)
+				|| InvoiceConstants.INVOICE_STATUS_SUBMITTED.equals(normalized);
+		boolean isAuthorised = InvoiceConstants.INVOICE_STATUS_AUTHORISED.equals(normalized)
+				|| "APPROVED".equals(normalized);
+
+		invoiceActions.setDelete(isPreAuthorised);
+		invoiceActions.setEdit(isPreAuthorised || isAuthorised);
 
 		invoice.setActions(invoiceActions);
+	}
+
+	private static String normalizeStatus(String status) {
+		return status == null ? InvoiceConstants.INVOICE_STATUS_DRAFT : status.trim().toUpperCase();
+	}
+
+	/**
+	 * Enforces forward-only invoice status transitions so users cannot undo statuses
+	 * or restore voided/paid invoices.
+	 */
+	private static void validateStatusTransition(String currentStatus, String targetStatus) {
+		String from = normalizeStatus(currentStatus);
+		String to = normalizeStatus(targetStatus);
+
+		if (from.equals(to)) {
+			return;
+		}
+
+		switch (from) {
+			case InvoiceConstants.INVOICE_STATUS_DRAFT -> {
+				if (InvoiceConstants.INVOICE_STATUS_SUBMITTED.equals(to)
+						|| InvoiceConstants.INVOICE_STATUS_AUTHORISED.equals(to)) {
+					return;
+				}
+				throw new IllegalStateException(
+						"Draft invoices can only be moved forward to SUBMITTED or AUTHORISED.");
+			}
+			case InvoiceConstants.INVOICE_STATUS_SUBMITTED -> {
+				if (InvoiceConstants.INVOICE_STATUS_AUTHORISED.equals(to)) {
+					return;
+				}
+				throw new IllegalStateException(
+						"Submitted invoices cannot be reverted to Draft and can only move forward to AUTHORISED.");
+			}
+			case InvoiceConstants.INVOICE_STATUS_AUTHORISED, "APPROVED" -> {
+				if (InvoiceConstants.INVOICE_STATUS_PAID.equals(to)
+						|| InvoiceConstants.INVOICE_STATUS_VOIDED.equals(to)) {
+					return;
+				}
+				throw new IllegalStateException(
+						"Authorised invoices cannot be reverted to an earlier status. They can only be marked as PAID or VOIDED.");
+			}
+			case InvoiceConstants.INVOICE_STATUS_PAID -> throw new IllegalStateException(
+					"Paid invoices are finalized and cannot be changed to another status.");
+			case InvoiceConstants.INVOICE_STATUS_VOIDED -> throw new IllegalStateException(
+					"Voided invoices are permanently cancelled and cannot be restored to another status.");
+			case InvoiceConstants.INVOICE_STATUS_DELETED -> throw new IllegalStateException(
+					"Deleted invoices cannot be restored.");
+			default -> throw new IllegalStateException(
+					"Invalid status transition from " + from + " to " + to + ".");
+		}
+	}
+
+	private static void assertInvoiceEditable(String currentStatus) {
+		String normalized = normalizeStatus(currentStatus);
+		if (InvoiceConstants.INVOICE_STATUS_PAID.equals(normalized)) {
+			throw new IllegalStateException("Paid invoices cannot be edited.");
+		}
+		if (InvoiceConstants.INVOICE_STATUS_VOIDED.equals(normalized)) {
+			throw new IllegalStateException("Voided invoices are cancelled and cannot be edited.");
+		}
+		if (InvoiceConstants.INVOICE_STATUS_DELETED.equals(normalized)) {
+			throw new IllegalStateException("Deleted invoices cannot be edited.");
+		}
 	}
 
 	/**
@@ -553,20 +622,28 @@ public class InvoiceService {
 			organizationAccessGuard.checkInvoiceWrite(isSupplierInvoiceType(findInvoiceById.getType()), status);
 		}
 		final String formerStatus = findInvoiceById.getStatus();
+		final String targetStatus = normalizeStatus(status);
 
-		findInvoiceById.setStatus(status);
-		setInvoiceActions(findInvoiceById, status);
+		validateStatusTransition(formerStatus, targetStatus);
+
+		findInvoiceById.setStatus(targetStatus);
+		setInvoiceActions(findInvoiceById, targetStatus);
 		invoiceRepository.save(findInvoiceById);
 
 		/**
-		 * If the status is updated to @AUTHORISED
-		 * create a journal entry for this.
+		 * If the status is updated to AUTHORISED, post the double-entry journal.
+		 * If the status is updated to VOIDED, post a reversing journal to cancel financial impact
+		 * while preserving audit history.
 		 */
-		if (status.equals(InvoiceConstants.INVOICE_STATUS_AUTHORISED)) {
+		if (InvoiceConstants.INVOICE_STATUS_AUTHORISED.equals(targetStatus)
+				&& !InvoiceConstants.INVOICE_STATUS_AUTHORISED.equalsIgnoreCase(formerStatus)) {
 			journalService.entry(
 					findInvoiceById.getLineItems(),
 					findInvoiceById.getOrganization(),
 					findInvoiceById);
+		} else if (InvoiceConstants.INVOICE_STATUS_VOIDED.equals(targetStatus)
+				&& !InvoiceConstants.INVOICE_STATUS_VOIDED.equalsIgnoreCase(formerStatus)) {
+			journalService.reverseForVoid(findInvoiceById);
 		}
 
 		String currentStatus = findInvoiceById.getStatus();
@@ -591,6 +668,9 @@ public class InvoiceService {
 
 		Invoice invoice = invoiceRepository.findByInvoiceIdAndOrganizationId(invoiceId, currentOrganization.getId())
 				.orElseThrow(() -> new EntityNotFoundException(OrganizationExceptions.NOT_FOUND_INVOICE));
+
+		assertInvoiceEditable(invoice.getStatus());
+		validateStatusTransition(invoice.getStatus(), request.status());
 
 		// Set the invoice type
 		final InvoiceType invoiceType = invoiceTypeRepository.findById(request.invoiceType())
@@ -640,21 +720,25 @@ public class InvoiceService {
 		invoice.setDueDate(request.dueDate());
 
 		final String formerStatus = invoice.getStatus();
-		final String status = request.status();
+		final String status = normalizeStatus(request.status());
 		invoice.setStatus(status);
 		setInvoiceActions(invoice, status);
 
 		if (request.reference() != null) {
 			invoice.setReference(request.reference());
 		}
+		invoice.setNote(request.note() != null && !request.note().isBlank() ? request.note().trim() : null);
 
-		// If transitioning to AUTHORISED, create journal entry
-		if (!formerStatus.equalsIgnoreCase(InvoiceConstants.INVOICE_STATUS_AUTHORISED)
-				&& status.equalsIgnoreCase(InvoiceConstants.INVOICE_STATUS_AUTHORISED)) {
+		// If transitioning to AUTHORISED, create journal entry; if transitioning to VOIDED, reverse it
+		if (!InvoiceConstants.INVOICE_STATUS_AUTHORISED.equalsIgnoreCase(formerStatus)
+				&& InvoiceConstants.INVOICE_STATUS_AUTHORISED.equals(status)) {
 			journalService.entry(
 					invoice.getLineItems(),
 					invoice.getOrganization(),
 					invoice);
+		} else if (!InvoiceConstants.INVOICE_STATUS_VOIDED.equalsIgnoreCase(formerStatus)
+				&& InvoiceConstants.INVOICE_STATUS_VOIDED.equals(status)) {
+			journalService.reverseForVoid(invoice);
 		}
 
 		invoiceRepository.save(invoice);
@@ -678,8 +762,17 @@ public class InvoiceService {
 			organizationAccessGuard.checkInvoiceDelete(isSupplierInvoiceType(invoice.getType()));
 		}
 
-		if (InvoiceConstants.INVOICE_STATUS_PAID.equalsIgnoreCase(invoice.getStatus())) {
-			throw new IllegalStateException("Paid invoices cannot be deleted. You can mark it as voided instead.");
+		String currentStatus = normalizeStatus(invoice.getStatus());
+		if (InvoiceConstants.INVOICE_STATUS_AUTHORISED.equals(currentStatus) || "APPROVED".equals(currentStatus)) {
+			throw new IllegalStateException(
+					"Authorised invoices cannot be deleted. Void the invoice instead to cancel it while preserving audit history.");
+		}
+		if (InvoiceConstants.INVOICE_STATUS_PAID.equals(currentStatus)) {
+			throw new IllegalStateException("Paid invoices cannot be deleted.");
+		}
+		if (InvoiceConstants.INVOICE_STATUS_VOIDED.equals(currentStatus)) {
+			throw new IllegalStateException(
+					"Voided invoices cannot be deleted because they remain on record for audit history.");
 		}
 
 		invoiceRepository.delete(invoice);
@@ -879,6 +972,7 @@ public class InvoiceService {
 				invoice.getLineAmountTypes(),
 				invoice.getStatus(),
 				invoice.getReference(),
+				invoice.getNote(),
 				invoice.getSubTotal(),
 				invoice.getTotalTax(),
 				invoice.getGrandTotal(),

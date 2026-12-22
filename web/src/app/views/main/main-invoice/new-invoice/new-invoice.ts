@@ -1,10 +1,11 @@
 import { Component, OnInit, ChangeDetectorRef, ViewChild } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { Router, RouterModule } from '@angular/router';
-import { AbstractControl, FormBuilder, FormGroup, FormsModule, ReactiveFormsModule, Validators } from '@angular/forms';
+import { AbstractControl, FormBuilder, FormControl, FormGroup, FormsModule, ReactiveFormsModule, Validators } from '@angular/forms';
 import { ButtonModule } from 'primeng/button';
 import { DatePickerModule } from 'primeng/datepicker';
 import { InputTextModule } from 'primeng/inputtext';
+import { TextareaModule } from 'primeng/textarea';
 import { Select, SelectModule } from 'primeng/select';
 import { TableModule } from 'primeng/table';
 import { SplitButtonModule } from 'primeng/splitbutton';
@@ -59,6 +60,7 @@ export interface InvoiceContactOption {
     ButtonModule,
     DatePickerModule,
     InputTextModule,
+    TextareaModule,
     SelectModule,
     TableModule,
     SplitButtonModule,
@@ -96,12 +98,6 @@ export class NewInvoice implements OnInit {
     { value: 'EXCLUSIVE', label: 'Tax Exclusive' },
     { value: 'INCLUSIVE', label: 'Tax Inclusive' },
     { value: 'NO_TAX', label: 'No Tax' }
-  ];
-
-  statuses = [
-    { value: 'DRAFT', label: 'Draft' },
-    { value: 'SUBMITTED', label: 'Submitted' },
-    { value: 'AUTHORISED', label: 'Authorised' }
   ];
 
   accounts = [
@@ -288,8 +284,8 @@ export class NewInvoice implements OnInit {
       lineAmountTypes: ['EXCLUSIVE', Validators.required],
       date: [new Date(), Validators.required],
       dueDate: [new Date(Date.now() + 30 * 24 * 60 * 60 * 1000), Validators.required],
-      status: ['', Validators.required],
-      reference: ['']
+      reference: [''],
+      note: ['', Validators.maxLength(2000)]
     });
 
     this.addLineItem();
@@ -416,15 +412,6 @@ export class NewInvoice implements OnInit {
             this.updateInvoiceNumberValidation();
           }
 
-          if (metadata.invoiceStatusCodes && metadata.invoiceStatusCodes.length > 0) {
-            this.statuses = metadata.invoiceStatusCodes.map(s => ({
-              value: s.code,
-              label: s.code.charAt(0).toUpperCase() + s.code.slice(1).toLowerCase()
-            }));
-            const draftStatus = this.statuses.find(s => s.value === 'DRAFT');
-            this.invoiceForm.patchValue({ status: draftStatus ? draftStatus.value : this.statuses[0].value });
-          }
-
           if (metadata.lineAmountTypes && metadata.lineAmountTypes.length > 0) {
             this.lineAmountTypesOptions = metadata.lineAmountTypes.map(lat => ({
               value: lat.name.replace(' ', '_').toUpperCase(),
@@ -490,6 +477,10 @@ export class NewInvoice implements OnInit {
   getSelectedInvoiceType(): { code: string; name: string } | undefined {
     const typeCode = this.invoiceForm?.get('type')?.value;
     return this.types.find(t => t.code === typeCode);
+  }
+
+  get noteControl(): FormControl {
+    return this.invoiceForm.get('note') as FormControl;
   }
 
   private isCustomerInvoice(typeCodeOrName?: string): boolean {
@@ -998,6 +989,7 @@ export class NewInvoice implements OnInit {
       status: status,
       taxEligible: true,
       reference: this.invoiceForm.get('reference')?.value?.trim() || '',
+      note: this.invoiceForm.get('note')?.value?.trim() || null,
       invoiceNumber: invoiceNumberVal || null,
       lineItems: this.lineItems.map(item => ({
         lineItemId: item.lineItemId,
@@ -1071,7 +1063,7 @@ export class NewInvoice implements OnInit {
       date: this.invoiceForm.get('date')?.value || new Date(),
       dueDate: this.invoiceForm.get('dueDate')?.value || new Date(),
       lineAmountTypes: this.invoiceForm.get('lineAmountTypes')?.value || 'EXCLUSIVE',
-      status: this.invoiceForm.get('status')?.value || 'DRAFT',
+      status: 'DRAFT',
       reference: this.invoiceForm.get('reference')?.value || '',
       currencySymbol: '$',
       lineItems: this.lineItems.map(item => ({
@@ -1086,7 +1078,7 @@ export class NewInvoice implements OnInit {
       subTotal: this.subTotal,
       totalTax: this.totalTax,
       grandTotal: this.grandTotal,
-      notes: 'Payment is due according to agreed terms. Please quote invoice number upon remittance.',
+      notes: this.invoiceForm.get('note')?.value?.trim() || 'Payment is due according to agreed terms. Please quote invoice number upon remittance.',
       bankDetails: {
         bankName: 'Silicon Valley Commercial Bank',
         accountName: 'Merra Organization',
