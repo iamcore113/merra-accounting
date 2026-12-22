@@ -67,11 +67,6 @@
         <div class="header-info">
           <div class="title-row">
             <h1 class="contact-title">{{ contact.name }}</h1>
-            <p-tag
-              [value]="contact.contactStatus"
-              [severity]="getStatusSeverity(contact.contactStatus)"
-              [rounded]="false"
-              class="status-tag"></p-tag>
             @if (isEditing) {
               <span class="mode-indicator-pill">Editing</span>
             }
