@@ -57,6 +57,46 @@ export interface InvoicePreviewData {
   };
 }
 
+export function mapInvoiceDetailToPreviewData(d: InvoiceDetailResponse): InvoicePreviewData {
+  return {
+    id: d.id,
+    invoiceNumber: d.invoiceNumber,
+    organizationName: d.organizationName || 'Current Organization',
+    organizationEmail: d.organizationEmail,
+    organizationPhone: d.organizationPhone,
+    organizationAddress: d.organizationAddress,
+    organizationTaxNumber: d.organizationTaxNumber,
+    type: d.type === 'CUSTOMER' ? 'CUSTOMER_INVOICE' : 'SUPPLIER_INVOICE',
+    typeName: d.typeName,
+    contactName: d.contactName,
+    contactEmail: d.contactEmail,
+    contactPhone: d.contactPhone,
+    contactAddress: d.contactAddress,
+    contactAccountNumber: d.contactAccountNumber,
+    contactTypeInitials: d.contactTypeInitials,
+    date: d.date,
+    dueDate: d.dueDate,
+    lineAmountTypes: (d.lineAmountTypes as any) || 'EXCLUSIVE',
+    status: d.status,
+    reference: d.reference,
+    currencySymbol: '$',
+    lineItems: (d.lineItems || []).map((li: any) => ({
+      item: li.itemName || li.itemCode || li.description,
+      description: li.description,
+      account: li.accountCode,
+      quantity: li.quantity,
+      price: li.unitAmount,
+      discount: li.discountRate || 0,
+      taxRate: 15,
+      amount: li.total || li.lineAmount
+    })),
+    subTotal: d.subTotal || 0,
+    totalTax: Number(d.totalTax) || 0,
+    grandTotal: Number(d.grandTotal) || 0,
+    notes: d.note?.trim() || 'Payment is due within agreed terms. Please quote invoice number upon remittance.'
+  };
+}
+
 @Component({
   selector: 'app-invoice-preview',
   standalone: true,
@@ -81,8 +121,7 @@ export class InvoicePreview implements OnInit {
 
   @Input() invoice?: InvoicePreviewData;
   @Input() isModal = false;
-
-  isLoading = false;
+  @Input() isLoading = false;
   readonly skeletonRows = [1, 2, 3];
 
   readonly defaultSampleInvoice: InvoicePreviewData = {
@@ -154,7 +193,7 @@ export class InvoicePreview implements OnInit {
   };
 
   ngOnInit(): void {
-    if (this.invoice) {
+    if (this.invoice || this.isModal) {
       return;
     }
 
@@ -173,44 +212,7 @@ export class InvoicePreview implements OnInit {
         next: (res) => {
           this.isLoading = false;
           if (res.success && res.data) {
-            const d = res.data;
-            this.invoice = {
-              id: d.id,
-              invoiceNumber: d.invoiceNumber,
-              organizationName: d.organizationName || 'Current Organization',
-              organizationEmail: d.organizationEmail,
-              organizationPhone: d.organizationPhone,
-              organizationAddress: d.organizationAddress,
-              organizationTaxNumber: d.organizationTaxNumber,
-              type: d.type === 'CUSTOMER' ? 'CUSTOMER_INVOICE' : 'SUPPLIER_INVOICE',
-              typeName: d.typeName,
-              contactName: d.contactName,
-              contactEmail: d.contactEmail,
-              contactPhone: d.contactPhone,
-              contactAddress: d.contactAddress,
-              contactAccountNumber: d.contactAccountNumber,
-              contactTypeInitials: d.contactTypeInitials,
-              date: d.date,
-              dueDate: d.dueDate,
-              lineAmountTypes: (d.lineAmountTypes as any) || 'EXCLUSIVE',
-              status: d.status,
-              reference: d.reference,
-              currencySymbol: '$',
-              lineItems: (d.lineItems || []).map((li: any) => ({
-                item: li.itemName || li.itemCode || li.description,
-                description: li.description,
-                account: li.accountCode,
-                quantity: li.quantity,
-                price: li.unitAmount,
-                discount: li.discountRate || 0,
-                taxRate: 15,
-                amount: li.total || li.lineAmount
-              })),
-              subTotal: d.subTotal || 0,
-              totalTax: Number(d.totalTax) || 0,
-              grandTotal: Number(d.grandTotal) || 0,
-              notes: d.note?.trim() || 'Payment is due within agreed terms. Please quote invoice number upon remittance.'
-            };
+            this.invoice = mapInvoiceDetailToPreviewData(res.data);
           } else {
             this.invoice = this.findFallbackInvoiceById(invoiceId);
           }

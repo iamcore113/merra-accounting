@@ -315,3 +315,124 @@
     }
   }
 }
+
+.preview-trigger-wrap {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.invoice-pdf-hovercard {
+  position: fixed;
+  inset: auto;
+  margin: 0;
+  padding: 0.5rem 0.75rem 0.75rem;
+  width: 396px;
+  height: 496px;
+  background-color: #ffffff;
+  border: 1px solid #cbd5e1;
+  border-radius: 6px;
+  box-shadow:
+    0 16px 36px -6px rgba(15, 23, 42, 0.22),
+    0 6px 14px -3px rgba(15, 23, 42, 0.1);
+  overflow: visible;
+  z-index: 1200;
+  opacity: 0;
+  transform: scale(0.97);
+
+  &:is(:popover-open, .\:popover-open, .is-open) {
+    display: flex;
+    flex-direction: column;
+    opacity: 1;
+    transform: scale(1);
+  }
+
+  .hovercard-header {
+    display: flex;
+    justify-content: flex-end;
+    align-items: center;
+    margin-bottom: 0.25rem;
+    flex-shrink: 0;
+  }
+
+  .hovercard-close-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 24px;
+    height: 24px;
+    border: none;
+    background: transparent;
+    color: #64748b;
+    border-radius: 4px;
+    cursor: pointer;
+    transition: background-color 0.15s ease, color 0.15s ease;
+
+    i {
+      font-size: 0.85rem;
+    }
+
+    &:hover {
+      background-color: #f1f5f9;
+      color: #0f172a;
+    }
+  }
+
+  .hovercard-pdf-frame {
+    width: 369px;
+    flex: 1;
+    min-height: 0;
+    margin: 0 auto;
+    border: 1px solid #cbd5e1;
+    border-radius: 2px;
+    background-color: #ffffff;
+    box-shadow: 0 1px 4px rgba(15, 23, 42, 0.08);
+    overflow: hidden;
+  }
+
+  .hovercard-pdf-scale {
+    width: 820px;
+    transform: scale(0.45);
+    transform-origin: top left;
+    pointer-events: none;
+  }
+
+  .hovercard-arrow {
+    position: absolute;
+    left: var(--arrow-left, 50%);
+    width: 14px;
+    height: 14px;
+    background-color: #ffffff;
+    border-right: 1px solid #cbd5e1;
+    border-bottom: 1px solid #cbd5e1;
+    transform: translateX(-50%) rotate(45deg);
+    pointer-events: none;
+  }
+
+  &.placement-top .hovercard-arrow {
+    bottom: -8px;
+  }
+
+  &.placement-bottom .hovercard-arrow {
+    top: -8px;
+    transform: translateX(-50%) rotate(225deg);
+  }
+}
+
+@starting-style {
+  .invoice-pdf-hovercard:is(:popover-open, .\:popover-open, .is-open) {
+    opacity: 0;
+    transform: scale(0.97);
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .invoice-pdf-hovercard {
+    transition:
+      opacity 0.16s ease,
+      transform 0.16s ease,
+      display 0.16s ease,
+      overlay 0.16s ease;
+    transition-behavior: allow-discrete;
+  }
+}
