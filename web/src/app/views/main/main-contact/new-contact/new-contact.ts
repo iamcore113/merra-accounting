@@ -1,4 +1,4 @@
-import { Component, OnInit, ChangeDetectorRef, inject } from '@angular/core';
+import { Component, OnInit, ChangeDetectorRef, inject, Input, Output, EventEmitter } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { Router, RouterModule } from '@angular/router';
 import { FormBuilder, FormGroup, FormsModule, ReactiveFormsModule, Validators } from '@angular/forms';
@@ -42,6 +42,10 @@ export class NewContact implements OnInit {
   private readonly messageService = inject(MessageService);
   private readonly cdr = inject(ChangeDetectorRef);
 
+  @Input() isSidebar = false;
+  @Output() contactCreated = new EventEmitter<void>();
+  @Output() cancelled = new EventEmitter<void>();
+
   contactForm!: FormGroup;
   isSubmitting = false;
   isCheckingAccountNumber = false;
@@ -52,6 +56,7 @@ export class NewContact implements OnInit {
   resolvedCounterparty: ResolveNetworkKeyResponse | null = null;
   resolveKeyError: string | null = null;
   canManageInvoiceReminders = false;
+  showAdvancedSettings = false;
 
   readonly statusOptions = [
     { label: 'Active', value: 'ACTIVE' },
@@ -284,7 +289,11 @@ export class NewContact implements OnInit {
             summary: 'Success',
             detail: res.message || 'Contact created successfully',
           });
-          this.router.navigate(['/main/contacts']);
+          if (this.isSidebar) {
+            this.contactCreated.emit();
+          } else {
+            this.router.navigate(['/main/contacts']);
+          }
         } else {
           this.messageService.add({
             severity: 'error',
@@ -318,7 +327,15 @@ export class NewContact implements OnInit {
     });
   }
 
+  toggleAdvancedSettings(): void {
+    this.showAdvancedSettings = !this.showAdvancedSettings;
+  }
+
   onCancel(): void {
-    this.router.navigate(['/main/contacts']);
+    if (this.isSidebar) {
+      this.cancelled.emit();
+    } else {
+      this.router.navigate(['/main/contacts']);
+    }
   }
 }

@@ -13,9 +13,11 @@ import { InputIconModule } from 'primeng/inputicon';
 import { TagModule } from 'primeng/tag';
 import { SkeletonModule } from 'primeng/skeleton';
 import { TooltipModule } from 'primeng/tooltip';
+import { DrawerModule } from 'primeng/drawer';
 import { Subject, Subscription, debounceTime, distinctUntilChanged } from 'rxjs';
 import { ContactService } from '../../../shared/services/contact-service';
 import { ContactsByOrganizationResponse } from '../../../shared/models/contacts';
+import { NewContact } from './new-contact/new-contact';
 
 export interface ContactTableRow {
   id: string;
@@ -47,6 +49,8 @@ export interface ContactTableRow {
     TagModule,
     SkeletonModule,
     TooltipModule,
+    DrawerModule,
+    NewContact,
   ],
   templateUrl: './main-contact.html',
   styleUrl: './main-contact.scss',
@@ -73,6 +77,7 @@ export class MainContact implements OnInit, OnDestroy {
   selectedContacts: ContactTableRow[] = [];
   contacts: ContactTableRow[] = [];
   isLoading = true;
+  showNewContactDrawer = false;
 
   // Pagination state (0-indexed page for Spring Boot PageRequest)
   currentPage = 0;
@@ -179,7 +184,16 @@ export class MainContact implements OnInit, OnDestroy {
   }
 
   goToNewContact(): void {
-    this.router.navigate(['/main/contacts/new']);
+    this.showNewContactDrawer = true;
+  }
+
+  closeNewContactDrawer(): void {
+    this.showNewContactDrawer = false;
+  }
+
+  onContactCreated(): void {
+    this.showNewContactDrawer = false;
+    this.loadContacts(this.currentPage, this.pageSize, this.searchQuery.trim());
   }
 
   goToImportContacts(): void {

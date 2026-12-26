@@ -3,6 +3,7 @@ import { provideRouter } from '@angular/router';
 import { of } from 'rxjs';
 import { provideHttpClient } from '@angular/common/http';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
+import { MessageService } from 'primeng/api';
 
 import { MainContact } from './main-contact';
 import { ContactService } from '../../../shared/services/contact-service';
@@ -45,6 +46,7 @@ describe('MainContact', () => {
         provideRouter([]),
         provideHttpClient(),
         provideHttpClientTesting(),
+        MessageService,
         { provide: ContactService, useValue: mockContactService },
       ],
     }).compileComponents();
@@ -77,5 +79,27 @@ describe('MainContact', () => {
     mockContactService.getContactsPaged.calls.reset();
     component.onLazyLoad({ first: 10, rows: 10 });
     expect(mockContactService.getContactsPaged).toHaveBeenCalledWith(1, 10, '');
+  });
+
+  it('should open right sidebar drawer instead of navigating when goToNewContact is called', () => {
+    expect(component.showNewContactDrawer).toBeFalse();
+    component.goToNewContact();
+    expect(component.showNewContactDrawer).toBeTrue();
+  });
+
+  it('should close drawer and reload contacts when onContactCreated is called', () => {
+    component.showNewContactDrawer = true;
+    mockContactService.getContactsPaged.calls.reset();
+
+    component.onContactCreated();
+
+    expect(component.showNewContactDrawer).toBeFalse();
+    expect(mockContactService.getContactsPaged).toHaveBeenCalledWith(0, 10, '');
+  });
+
+  it('should close drawer when closeNewContactDrawer is called', () => {
+    component.showNewContactDrawer = true;
+    component.closeNewContactDrawer();
+    expect(component.showNewContactDrawer).toBeFalse();
   });
 });

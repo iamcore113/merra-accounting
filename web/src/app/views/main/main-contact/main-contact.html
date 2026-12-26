@@ -162,4 +162,20 @@
       </ng-template>
     </p-table>
   </div>
+
+  <!-- Create New Contact Right Sidebar Drawer -->
+  <p-drawer
+    header="New Contact"
+    [(visible)]="showNewContactDrawer"
+    position="right"
+    [modal]="true"
+    [style]="{ width: '640px', maxWidth: '95vw' }"
+    (onHide)="closeNewContactDrawer()">
+    @if (showNewContactDrawer) {
+      <app-new-contact
+        [isSidebar]="true"
+        (contactCreated)="onContactCreated()"
+        (cancelled)="closeNewContactDrawer()"></app-new-contact>
+    }
+  </p-drawer>
 </section>

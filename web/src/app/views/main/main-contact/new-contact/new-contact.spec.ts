@@ -108,4 +108,27 @@ describe('NewContact', () => {
     expect(component.resolvedCounterparty?.organizationName).toBe('Global Supplies Ltd');
     expect(component.contactForm.get('name')?.value).toBe('Global Supplies Legal Corp.');
   });
+
+  it('should emit contactCreated on submit when in sidebar mode', () => {
+    component.isSidebar = true;
+    const createdSpy = spyOn(component.contactCreated, 'emit');
+    component.contactForm.patchValue({
+      name: 'Acme Inc',
+      isCustomer: true,
+    });
+
+    component.onSubmit();
+
+    expect(mockContactService.createContact).toHaveBeenCalled();
+    expect(createdSpy).toHaveBeenCalled();
+  });
+
+  it('should emit cancelled on cancel when in sidebar mode', () => {
+    component.isSidebar = true;
+    const cancelledSpy = spyOn(component.cancelled, 'emit');
+
+    component.onCancel();
+
+    expect(cancelledSpy).toHaveBeenCalled();
+  });
 });

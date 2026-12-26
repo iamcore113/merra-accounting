@@ -73,7 +73,6 @@ public class Contact extends TenantAuditableEntity {
 
 	@Column(name = "cc_email")
 	@Email(message = "CC email address must be valid")
-	@NotBlank(message = "CC email address cannot be blank")
 	private String ccEmail;
 
 	@JdbcTypeCode(SqlTypes.JSON)

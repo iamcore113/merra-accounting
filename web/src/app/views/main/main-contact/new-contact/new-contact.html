@@ -1,37 +1,39 @@
-<section class="new-contact-page">
-  <!-- Breadcrumb -->
-  <div class="header-breadcrumb">
-    <a routerLink="/main/contacts" class="breadcrumb-link">Contacts</a>
-    <span class="breadcrumb-separator">/</span>
-    <span class="breadcrumb-active">New Contact</span>
-  </div>
+<section class="new-contact-page" [class.sidebar-mode]="isSidebar">
+  @if (!isSidebar) {
+    <!-- Breadcrumb -->
+    <div class="header-breadcrumb">
+      <a routerLink="/main/contacts" class="breadcrumb-link">Contacts</a>
+      <span class="breadcrumb-separator">/</span>
+      <span class="breadcrumb-active">New Contact</span>
+    </div>
 
-  <!-- Header Action Row -->
-  <div class="header-action-row">
-    <div class="header-left">
-      <div class="title-with-badge">
-        <h1 class="page-title">New Contact</h1>
-        <span class="status-badge">Draft</span>
+    <!-- Header Action Row -->
+    <div class="header-action-row">
+      <div class="header-left">
+        <div class="title-with-badge">
+          <h1 class="page-title">New Contact</h1>
+          <span class="status-badge">Draft</span>
+        </div>
+        <p class="page-subtitle">Add a customer, supplier, or business partner</p>
       </div>
-      <p class="page-subtitle">Add a customer, supplier, or business partner</p>
-    </div>
 
-    <div class="header-right">
-      <p-button
-        label="Cancel"
-        [outlined]="true"
-        [size]="'small'"
-        (click)="onCancel()"
-        [disabled]="isSubmitting"></p-button>
+      <div class="header-right">
+        <p-button
+          label="Cancel"
+          [outlined]="true"
+          [size]="'small'"
+          (click)="onCancel()"
+          [disabled]="isSubmitting"></p-button>
 
-      <p-button
-        label="Save Contact"
-        icon="pi pi-check"
-        [size]="'small'"
-        (click)="onSubmit()"
-        [loading]="isSubmitting"></p-button>
+        <p-button
+          label="Save Contact"
+          icon="pi pi-check"
+          [size]="'small'"
+          (click)="onSubmit()"
+          [loading]="isSubmitting"></p-button>
+      </div>
     </div>
-  </div>
+  }
 
   <!-- Form Card -->
   <div class="contact-card">
@@ -178,17 +180,6 @@
             }
           </div>
 
-          <div class="form-field-wrapper">
-            <label class="field-label">Status</label>
-            <p-select
-              formControlName="contactStatus"
-              [options]="statusOptions"
-              optionLabel="label"
-              optionValue="value"
-              [size]="'small'"
-              styleClass="w-full"></p-select>
-          </div>
-
           <div class="form-field-wrapper checkboxes-wrapper">
             <div class="field-label-with-help">
               <label class="field-label">Relationship Type</label>
@@ -213,15 +204,6 @@
                 <label for="isSupplier" class="checkbox-label">Supplier</label>
               </div>
             </div>
-            @if (contactForm.get('isCustomer')?.value && canManageInvoiceReminders) {
-              <div class="checkbox-item" style="margin-top: 0.5rem;">
-                <p-checkbox
-                  inputId="excludeFromInvoiceReminders"
-                  formControlName="excludeFromInvoiceReminders"
-                  [binary]="true"></p-checkbox>
-                <label for="excludeFromInvoiceReminders" class="checkbox-label">Exclude from automated invoice reminders</label>
-              </div>
-            }
             @if (!contactForm.get('isCustomer')?.value && !contactForm.get('isSupplier')?.value && contactForm.touched) {
               <small class="field-error">Please select at least one relationship type</small>
             }
@@ -264,38 +246,20 @@
               class="w-full" />
           </div>
 
-          <div class="email-fields-stack">
-            <div class="form-field-wrapper">
-              <label class="field-label" for="email-address">Email Address</label>
-              <input
-                id="email-address"
-                type="email"
-                pInputText
-                [pSize]="'small'"
-                formControlName="emailAddress"
-                placeholder="e.g. jane@acme.com"
-                class="w-full"
-                [class.ng-invalid]="contactForm.get('emailAddress')?.invalid && contactForm.get('emailAddress')?.touched" />
-              @if (contactForm.get('emailAddress')?.invalid && contactForm.get('emailAddress')?.touched) {
-                <small class="field-error">Please enter a valid email address</small>
-              }
-            </div>
-
-            <div class="form-field-wrapper">
-              <label class="field-label" for="cc-email">CC Email (Optional)</label>
-              <input
-                id="cc-email"
-                type="email"
-                pInputText
-                [pSize]="'small'"
-                formControlName="ccEmail"
-                placeholder="e.g. billing@acme.com"
-                class="w-full"
-                [class.ng-invalid]="contactForm.get('ccEmail')?.invalid && contactForm.get('ccEmail')?.touched" />
-              @if (contactForm.get('ccEmail')?.invalid && contactForm.get('ccEmail')?.touched) {
-                <small class="field-error">Please enter a valid CC email address</small>
-              }
-            </div>
+          <div class="form-field-wrapper">
+            <label class="field-label" for="email-address">Email Address</label>
+            <input
+              id="email-address"
+              type="email"
+              pInputText
+              [pSize]="'small'"
+              formControlName="emailAddress"
+              placeholder="e.g. jane@acme.com"
+              class="w-full"
+              [class.ng-invalid]="contactForm.get('emailAddress')?.invalid && contactForm.get('emailAddress')?.touched" />
+            @if (contactForm.get('emailAddress')?.invalid && contactForm.get('emailAddress')?.touched) {
+              <small class="field-error">Please enter a valid email address</small>
+            }
           </div>
         </div>
       </div>
@@ -335,6 +299,72 @@
               class="w-full" />
           </div>
         </div>
+      </div>
+
+      <div class="section-divider"></div>
+
+      <!-- Section 4: Advanced Settings -->
+      <div class="form-section">
+        <button
+          type="button"
+          class="section-header section-header-toggle"
+          [class.is-collapsed]="!showAdvancedSettings"
+          [attr.aria-expanded]="showAdvancedSettings"
+          (click)="toggleAdvancedSettings()">
+          <div class="section-header-left">
+            <i class="pi pi-sliders-h section-icon"></i>
+            <div>
+              <h3 class="section-title">Advanced Settings</h3>
+              <p class="section-subtitle">Status, CC email, and automated reminder preferences</p>
+            </div>
+          </div>
+          <i
+            class="pi pi-chevron-right advanced-toggle-icon"
+            [class.is-expanded]="showAdvancedSettings"></i>
+        </button>
+
+        @if (showAdvancedSettings) {
+          <div class="form-grid-2">
+            <div class="form-field-wrapper">
+              <label class="field-label">Status</label>
+              <p-select
+                formControlName="contactStatus"
+                [options]="statusOptions"
+                optionLabel="label"
+                optionValue="value"
+                [size]="'small'"
+                styleClass="w-full"></p-select>
+            </div>
+
+            <div class="form-field-wrapper">
+              <label class="field-label" for="cc-email">CC Email (Optional)</label>
+              <input
+                id="cc-email"
+                type="email"
+                pInputText
+                [pSize]="'small'"
+                formControlName="ccEmail"
+                placeholder="e.g. billing@acme.com"
+                class="w-full"
+                [class.ng-invalid]="contactForm.get('ccEmail')?.invalid && contactForm.get('ccEmail')?.touched" />
+              @if (contactForm.get('ccEmail')?.invalid && contactForm.get('ccEmail')?.touched) {
+                <small class="field-error">Please enter a valid CC email address</small>
+              }
+            </div>
+
+            @if (contactForm.get('isCustomer')?.value && canManageInvoiceReminders) {
+              <div class="form-field-wrapper full-span">
+                <div class="checkbox-item">
+                  <p-checkbox
+                    inputId="excludeFromInvoiceReminders"
+                    formControlName="excludeFromInvoiceReminders"
+                    [binary]="true"></p-checkbox>
+                  <label for="excludeFromInvoiceReminders" class="checkbox-label">Exclude from automated invoice reminders</label>
+                </div>
+              </div>
+            }
+          </div>
+        }
       </div>
 
       <!-- Bottom action buttons -->
