@@ -14,6 +14,15 @@
           pTooltip="Create and manage predefined invoice line items">
         </p-button>
       </a>
+      <a routerLink="/main/invoice/import">
+        <p-button
+          label="Import Invoices"
+          icon="pi pi-upload"
+          [outlined]="true"
+          [size]="'small'"
+          pTooltip="Import bulk customer or supplier invoices from Excel or CSV">
+        </p-button>
+      </a>
       <a routerLink="/main/invoice/new">
         <p-button label="New Invoice" icon="pi pi-plus" [size]="'small'"></p-button>
       </a>

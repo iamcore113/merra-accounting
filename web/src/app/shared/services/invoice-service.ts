@@ -10,11 +10,20 @@ import {
   UPDATE_INVOICE_URL,
   UPDATE_INVOICE_STATUS_URL,
   DELETE_INVOICE_URL,
+  IMPORT_INVOICES_PARSE,
+  IMPORT_INVOICES_PREVIEW,
+  IMPORT_INVOICES_COMMIT,
+  IMPORT_INVOICES_TEMPLATE,
 } from '../api/invoice';
 import { IS_AUTHENTICATED } from '../context/auth.token';
 import { Config, SuccessResponse } from '../models/api_response';
 import {
   InvoiceDetailResponse,
+  InvoiceImportCommitRequest,
+  InvoiceImportCommitResponse,
+  InvoiceImportParseResponse,
+  InvoiceImportPreviewRequest,
+  InvoiceImportPreviewResponse,
   InvoiceListItem,
   InvoiceMetaDataResponse,
 } from '../models/invoice';
@@ -71,6 +80,45 @@ export class InvoiceService {
 
   deleteInvoice(id: string): Observable<SuccessResponse<void>> {
     return this.http.delete<SuccessResponse<void>>(DELETE_INVOICE_URL(id), {
+      context: new HttpContext().set(IS_AUTHENTICATED, true),
+    });
+  }
+
+  parseInvoiceImportFile(
+    file: File,
+    sheetName?: string,
+    headerRowIndex = 1
+  ): Observable<SuccessResponse<InvoiceImportParseResponse>> {
+    const formData = new FormData();
+    formData.append('file', file);
+    if (sheetName) {
+      formData.append('sheetName', sheetName);
+    }
+    formData.append('headerRowIndex', String(headerRowIndex));
+    return this.http.post<SuccessResponse<InvoiceImportParseResponse>>(IMPORT_INVOICES_PARSE, formData, {
+      context: new HttpContext().set(IS_AUTHENTICATED, true),
+    });
+  }
+
+  previewInvoiceImport(
+    request: InvoiceImportPreviewRequest
+  ): Observable<SuccessResponse<InvoiceImportPreviewResponse>> {
+    return this.http.post<SuccessResponse<InvoiceImportPreviewResponse>>(IMPORT_INVOICES_PREVIEW, request, {
+      context: new HttpContext().set(IS_AUTHENTICATED, true),
+    });
+  }
+
+  commitInvoiceImport(
+    request: InvoiceImportCommitRequest
+  ): Observable<SuccessResponse<InvoiceImportCommitResponse>> {
+    return this.http.post<SuccessResponse<InvoiceImportCommitResponse>>(IMPORT_INVOICES_COMMIT, request, {
+      context: new HttpContext().set(IS_AUTHENTICATED, true),
+    });
+  }
+
+  downloadInvoiceImportTemplate(): Observable<Blob> {
+    return this.http.get(IMPORT_INVOICES_TEMPLATE, {
+      responseType: 'blob',
       context: new HttpContext().set(IS_AUTHENTICATED, true),
     });
   }
