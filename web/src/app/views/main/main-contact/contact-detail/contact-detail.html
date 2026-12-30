@@ -57,6 +57,30 @@
       </div>
     </div>
   } @else if (contact) {
+    <!-- Missing Account Number Alert -->
+    @if (!contact.accountNumber?.trim() && !isEditing) {
+      <div class="missing-account-alert" role="alert">
+        <div class="alert-main">
+          <span class="alert-icon">
+            <i class="pi pi-exclamation-triangle"></i>
+          </span>
+          <div class="alert-text">
+            <div class="alert-title">Account number is missing</div>
+            <p class="alert-message">
+              This contact doesn't have an account number yet. Edit this contact to add one for easier tracking and invoice matching.
+            </p>
+          </div>
+        </div>
+        <p-button
+          label="Add Account Number"
+          icon="pi pi-pencil"
+          severity="warn"
+          [outlined]="true"
+          [size]="'small'"
+          (click)="startEditing()"></p-button>
+      </div>
+    }
+
     <!-- Header Banner -->
     <div class="detail-header-card" [class.editing-banner]="isEditing">
       <div class="header-main">

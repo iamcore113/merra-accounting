@@ -295,6 +295,7 @@ export class NewInvoice implements OnInit {
     });
 
     this.invoiceForm.get('contact')?.valueChanges.subscribe(() => {
+      this.syncInvoiceTypeForSelectedContact();
       this.validateContactInvoiceTypeMatch();
     });
 
@@ -408,6 +409,7 @@ export class NewInvoice implements OnInit {
               name: t.name
             }));
             this.invoiceForm.patchValue({ type: this.types[0].code });
+            this.syncInvoiceTypeForSelectedContact();
             this.validateContactInvoiceTypeMatch();
             this.updateInvoiceNumberValidation();
           }
@@ -477,6 +479,29 @@ export class NewInvoice implements OnInit {
   getSelectedInvoiceType(): { code: string; name: string } | undefined {
     const typeCode = this.invoiceForm?.get('type')?.value;
     return this.types.find(t => t.code === typeCode);
+  }
+
+  private syncInvoiceTypeForSelectedContact(): void {
+    const contact = this.getSelectedContact();
+    if (!contact || this.types.length === 0) {
+      return;
+    }
+
+    // Contacts marked as both Customer and Supplier can use either invoice type
+    if (contact.isCustomer && contact.isSupplier) {
+      return;
+    }
+
+    const targetType = contact.isSupplier
+      ? this.types.find(t => this.isSupplierInvoice(t.code) || this.isSupplierInvoice(t.name))
+      : contact.isCustomer
+        ? this.types.find(t => this.isCustomerInvoice(t.code) || this.isCustomerInvoice(t.name))
+        : undefined;
+
+    const typeControl = this.invoiceForm?.get('type');
+    if (targetType && typeControl && typeControl.value !== targetType.code) {
+      typeControl.setValue(targetType.code);
+    }
   }
 
   get noteControl(): FormControl {
