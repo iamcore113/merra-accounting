@@ -533,6 +533,38 @@
   }
 }
 
+.advanced-payment-terms-block {
+  margin-top: 0.5rem;
+  padding-top: 1rem;
+  border-top: 1px dashed #e2e8f0;
+
+  .advanced-subsection-header {
+    display: flex;
+    align-items: flex-start;
+    gap: 0.55rem;
+    margin-bottom: 0.75rem;
+
+    i {
+      color: var(--p-primary-color, #689D4B);
+      font-size: 0.95rem;
+      margin-top: 0.15rem;
+    }
+
+    .advanced-subsection-title {
+      margin: 0;
+      font-size: 0.875rem;
+      font-weight: 600;
+      color: #0f172a;
+    }
+
+    .advanced-subsection-subtitle {
+      margin: 0.1rem 0 0;
+      font-size: 0.75rem;
+      color: #64748b;
+    }
+  }
+}
+
 .payment-terms-empty-hint {
   margin: 0;
   font-size: 0.8125rem;
