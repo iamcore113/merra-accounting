@@ -1,45 +1,96 @@
 services:
-  # db:
-  #   container_name: merra-accounting-db
-  #   image: postgres:17-alpine
-  #   restart: always
-  #   # set shared memory limit when using docker-compose
-  #   shm_size: 128mb
-  #   environment:
-  #     - 'POSTGRES_DB=merra_accounting'
-  #     - 'POSTGRES_PASSWORD=password'
-  #     - 'POSTGRES_USER=brian'
-  #   ports:
-  #     - '5071:5432'
-  #   volumes:
-  #     - db_data:/var/lib/postgresql/data
-  minio:
-    image: cgr.dev/chainguard/minio:latest
-    container_name: merra-accounting-local-chainguard-minio
-    ports:
-      - "9000:9000" # S3 API Port
-      - "9001:9001" # Web Console Port
+  db:
+    container_name: merra-accounting-db
+    image: postgres:17-alpine
+    restart: unless-stopped
+    shm_size: 128mb
     environment:
-      - MINIO_ROOT_USER=${MINIO_ACCESS_KEY:-minioadmin}
-      - MINIO_ROOT_PASSWORD=${MINIO_SECRET_KEY:-minioadmin}
-    command: server /data --console-address ":9001"
+      POSTGRES_DB: ${DB_NAME:-merra_accounting}
+      POSTGRES_USER: ${DB_USER:-postgres}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:-password}
+    ports:
+      - "${DB_PORT:-5432}:5432"
     volumes:
-      - minio_data:/data
+      - db_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 10s
 
   redis:
     container_name: merra-accounting-redis
     image: redis/redis-stack:latest
     restart: unless-stopped
     ports:
-      - '6379:6379'
-      - '8001:8001'
+      - "${REDIS_PORT:-6379}:6379"
+      - "8001:8001"
     volumes:
       - redis_data:/data
-      - ./certs:/certs:ro
     environment:
-      - REDIS_ARGS=--requirepass merra_account_rds --appendonly yes --port 0 --tls-port 6379 --tls-cert-file /certs/redis.crt --tls-key-file /certs/redis.key --tls-ca-cert-file /certs/ca.crt --tls-auth-clients no
+      REDIS_PASSWORD: ${REDIS_PASSWORD:-merra_account_rds}
+      REDIS_ARGS: "--requirepass ${REDIS_PASSWORD:-merra_account_rds} --appendonly yes"
+    healthcheck:
+      test: ["CMD-SHELL", "redis-cli --no-auth-warning -a \"$${REDIS_PASSWORD}\" ping | grep -q PONG"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 5s
+
+  seaweedfs:
+    container_name: merra-accounting-seaweedfs
+    image: chrislusf/seaweedfs:latest
+    restart: unless-stopped
+    command: ["mini", "-dir=/data"]
+    ports:
+      - "8333:8333" # S3 API Port
+      - "8888:8888" # Filer UI Port
+    environment:
+      AWS_ACCESS_KEY_ID: ${S3_ACCESS_KEY:-minioadmin}
+      AWS_SECRET_ACCESS_KEY: ${S3_SECRET_KEY:-minioadmin}
+      S3_BUCKET: ${S3_ORGANIZATION_BUCKET:-merra-organization}
+    volumes:
+      - seaweedfs_data:/data
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:9333/cluster/status && nc -z 127.0.0.1 8333"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+      start_period: 10s
+
+  backend:
+    container_name: merra-accounting-backend
+    build:
+      context: .
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    env_file:
+      - ./main/.env
+    environment:
+      # Override host-oriented .env endpoints for container networking
+      DB_URL: jdbc:postgresql://db:5432/${DB_NAME:-merra_accounting}
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
+      REDIS_SSL_ENABLED: "false"
+      S3_ENDPOINT: http://seaweedfs:8333
+    ports:
+      - "${BACKEND_PORT:-8080}:8080"
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      seaweedfs:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:8080/actuator/health | grep -q '\"UP\"'"]
+      interval: 5s
+      timeout: 5s
+      retries: 24
+      start_period: 30s
 
 volumes:
   db_data:
   redis_data:
-  minio_data:
+  seaweedfs_data:

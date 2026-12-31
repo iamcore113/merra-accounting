@@ -1,33 +1,66 @@
 package org.merra.dto;
 
 import java.time.LocalDate;
-import java.util.Set;
+import java.util.List;
 import java.util.UUID;
 
 import org.merra.validation.annotation.ValidateInvoice;
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.format.annotation.DateTimeFormat.ISO;
 
+import jakarta.validation.Valid;
 import jakarta.validation.constraints.DecimalMin;
 import jakarta.validation.constraints.Digits;
 import jakarta.validation.constraints.FutureOrPresent;
-import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
+import jakarta.validation.constraints.Size;
 
 @ValidateInvoice
 public record CreateInvoiceRequest(
 		UUID invoiceType,
 		UUID contact,
 		@Pattern(regexp = "^[A-Z](?:[A-Z]|_[A-Z])*$", message = "Invalid value for lineAmountType component.") String lineAmountType,
-		Set<LineItems> lineItems,
+		@Valid List<LineItems> lineItems,
 		LocalDate date,
 		@FutureOrPresent(message = "Invalid value for dueDate component.") @DateTimeFormat(iso = ISO.DATE) LocalDate dueDate,
 		String status,
 		Boolean taxEligible,
 		String reference,
-		String invoiceNumber) {
+		String invoiceNumber,
+		@Size(max = 2000, message = "Note must not exceed 2000 characters.") String note,
+		String logoMode,
+		String customLogo) {
+	public CreateInvoiceRequest(
+			UUID invoiceType,
+			UUID contact,
+			String lineAmountType,
+			List<LineItems> lineItems,
+			LocalDate date,
+			LocalDate dueDate,
+			String status,
+			Boolean taxEligible,
+			String reference,
+			String invoiceNumber) {
+		this(invoiceType, contact, lineAmountType, lineItems, date, dueDate, status, taxEligible, reference,
+				invoiceNumber, null, null, null);
+	}
+	public CreateInvoiceRequest(
+			UUID invoiceType,
+			UUID contact,
+			String lineAmountType,
+			List<LineItems> lineItems,
+			LocalDate date,
+			LocalDate dueDate,
+			String status,
+			Boolean taxEligible,
+			String reference,
+			String invoiceNumber,
+			String note) {
+		this(invoiceType, contact, lineAmountType, lineItems, date, dueDate, status, taxEligible, reference,
+				invoiceNumber, note, null, null);
+	}
 	public CreateInvoiceRequest {
-		if (lineItems != null && lineItems.isEmpty()) {
+		if (lineItems == null || lineItems.isEmpty()) {
 			throw new IllegalArgumentException("lineItems component cannot be empty.");
 		}
 		if (invoiceType == null) {
@@ -54,9 +87,10 @@ public record CreateInvoiceRequest(
 	}
 
 	public record LineItems(
+			UUID lineItemId,
 			String description,
-			@NotNull(message = "quantity component cannot be null.") @DecimalMin("1.0") @Digits(fraction = 1, integer = 3) Double quantity,
-			@NotNull(message = "unitAmount component cannot be null.") @Digits(fraction = 2, integer = 6) Double unitAmount,
+			@DecimalMin("1.0") @Digits(fraction = 2, integer = 8) Double quantity,
+			@DecimalMin("0.0") @Digits(fraction = 2, integer = 10) Double unitAmount,
 			String accountCode,
 			String overrideTaxType,
 			Integer discountRate) {
@@ -64,12 +98,6 @@ public record CreateInvoiceRequest(
 		public LineItems {
 			if (discountRate == null) {
 				discountRate = 0;
-			}
-			if (accountCode == null || accountCode.isBlank()) {
-				throw new IllegalArgumentException("accountCode component cannot be null or blank.");
-			}
-			if (description == null || description.isBlank()) {
-				throw new IllegalArgumentException("description component cannot be null or blank.");
 			}
 		}
 	}

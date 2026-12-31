@@ -6,13 +6,14 @@ import {
   CURRENT_ORGANIZATION,
   ORGANIZATION_MEMBERS_URL,
   CURRENT_ORGANIZATION_UPDATE,
+  ORGANIZATION_PAYMENT_TERMS_URL,
   SELECT_ORGANIZATION,
   ORGANIZATION_AFFILIATIONS_URL,
   ORGANIZATION_PROFILE_IMAGE,
 } from '../api/organization';
 import { Observable } from 'rxjs';
 import { Config } from '../models/api_response';
-import { CreateOrganizationRequest, CurrentOrganizationResponse } from '../models/organization';
+import { CreateOrganizationRequest, CurrentOrganizationResponse, PaymentTerms } from '../models/organization';
 import { HttpContext } from '@angular/common/http';
 import { IS_AUTHENTICATED } from '../context/auth.token';
 import { COUNTRIES_URL } from '../api/utilities';
@@ -57,6 +58,18 @@ export class OrganizationService {
 
   updateCurrentOrganization(req: CurrentOrganizationResponse): Observable<Config> {
     return this.http.put<Config>(CURRENT_ORGANIZATION_UPDATE, req, {
+      context: new HttpContext().set(IS_AUTHENTICATED, true)
+    });
+  }
+
+  getPaymentTerms(): Observable<Config> {
+    return this.http.get<Config>(ORGANIZATION_PAYMENT_TERMS_URL, {
+      context: new HttpContext().set(IS_AUTHENTICATED, true)
+    });
+  }
+
+  updatePaymentTerms(paymentTerms: PaymentTerms): Observable<Config> {
+    return this.http.put<Config>(ORGANIZATION_PAYMENT_TERMS_URL, paymentTerms, {
       context: new HttpContext().set(IS_AUTHENTICATED, true)
     });
   }

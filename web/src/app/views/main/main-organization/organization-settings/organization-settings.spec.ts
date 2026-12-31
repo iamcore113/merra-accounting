@@ -8,8 +8,11 @@ import { DialogService } from 'primeng/dynamicdialog';
 
 import { OrganizationSettings } from './organization-settings';
 import { OrganizationService } from '../../../../shared/services/organization-service';
+import { PaymentTermTypes } from '../../../../shared/models/organization';
 import { NetworkKeyService } from '../../../../shared/services/network-key-service';
 import { InvitationService } from '../../../../shared/services/invitation-service';
+import { InvoiceReminderService } from '../../../../shared/services/invoice-reminder-service';
+import { UserService } from '../../../../shared/services/user-service';
 import { UtilityService } from '../../../../shared/services/utility-service';
 
 describe('OrganizationSettings', () => {
@@ -18,6 +21,8 @@ describe('OrganizationSettings', () => {
   let organizationServiceSpy: jasmine.SpyObj<OrganizationService>;
   let networkKeyServiceSpy: jasmine.SpyObj<NetworkKeyService>;
   let invitationServiceSpy: jasmine.SpyObj<InvitationService>;
+  let invoiceReminderServiceSpy: jasmine.SpyObj<InvoiceReminderService>;
+  let userServiceSpy: jasmine.SpyObj<UserService>;
   let utilityServiceSpy: jasmine.SpyObj<UtilityService>;
 
   const mockOrgResponse = {
@@ -57,9 +62,20 @@ describe('OrganizationSettings', () => {
     organizationServiceSpy = jasmine.createSpyObj('OrganizationService', [
       'getCurrentOrganization',
       'getOrganizationMetadata',
-      'updateCurrentOrganization'
+      'updateCurrentOrganization',
+      'getPaymentTerms',
+      'updatePaymentTerms'
     ]);
     organizationServiceSpy.getCurrentOrganization.and.returnValue(of(mockOrgResponse));
+    organizationServiceSpy.updatePaymentTerms.and.returnValue(of({
+      message: 'Payment terms updated',
+      success: true,
+      response: 200,
+      data: {
+        bills: { day: 5, type: PaymentTermTypes.OFCURRENTMONTH },
+        sales: { day: 20, type: PaymentTermTypes.OFFOLLOWINGMONTH }
+      }
+    }));
     organizationServiceSpy.getOrganizationMetadata.and.returnValue(of({
       message: 'Success',
       success: true,
@@ -104,6 +120,64 @@ describe('OrganizationSettings', () => {
       data: [{ countryName: 'United States', isoAlpha2Code: 'US', code: 'USD' }]
     }));
 
+    userServiceSpy = jasmine.createSpyObj('UserService', ['getAuthenticatedUserDetails']);
+    userServiceSpy.getAuthenticatedUserDetails.and.returnValue(of({
+      message: 'Success',
+      success: true,
+      response: 200,
+      data: {
+        id: 'user-1',
+        firstName: 'Alex',
+        lastName: 'Standard',
+        fullName: 'Alex Standard',
+        gender: 'male',
+        country: 'US',
+        email: 'alex@merra.com',
+        organizationAffiliation: {
+          count: 1,
+          organizations: [
+            { organizationId: 'org-test-uuid-settings', organizationName: 'Merra Core', role: 'STANDARD' }
+          ]
+        }
+      }
+    }));
+
+    invoiceReminderServiceSpy = jasmine.createSpyObj('InvoiceReminderService', [
+      'getSettings',
+      'updateSettings',
+      'getCustomerContacts',
+      'setContactExclusion',
+      'bulkSetContactExclusions'
+    ]);
+    invoiceReminderServiceSpy.getSettings.and.returnValue(of({
+      message: 'Success',
+      success: true,
+      response: 200,
+      data: {
+        organizationId: 'org-test-uuid-settings',
+        enabled: true,
+        daysBeforeDue: 3,
+        excludedCustomerCount: 0,
+        totalCustomerCount: 1
+      }
+    }));
+    invoiceReminderServiceSpy.getCustomerContacts.and.returnValue(of({
+      message: 'Success',
+      success: true,
+      response: 200,
+      data: [
+        {
+          contactId: 'cust-1',
+          name: 'Acme Buyer',
+          emailAddress: 'buyer@acme.com',
+          accountNumber: 'CUST-1001',
+          contactStatus: 'ACTIVE',
+          isTenant: false,
+          excludeFromInvoiceReminders: false
+        }
+      ]
+    }));
+
     await TestBed.configureTestingModule({
       imports: [OrganizationSettings],
       providers: [
@@ -115,6 +189,8 @@ describe('OrganizationSettings', () => {
         { provide: OrganizationService, useValue: organizationServiceSpy },
         { provide: NetworkKeyService, useValue: networkKeyServiceSpy },
         { provide: InvitationService, useValue: invitationServiceSpy },
+        { provide: InvoiceReminderService, useValue: invoiceReminderServiceSpy },
+        { provide: UserService, useValue: userServiceSpy },
         { provide: UtilityService, useValue: utilityServiceSpy }
       ]
     }).compileComponents();
@@ -140,6 +216,145 @@ describe('OrganizationSettings', () => {
 
     component.selectCategory('network-keys');
     expect(component.activeCategory()).toBe('network-keys');
+
+    component.selectCategory('invoice-reminders');
+    expect(component.activeCategory()).toBe('invoice-reminders');
+  });
+
+  it('should allow STANDARD members to view and update invoice reminders and contact exclusions', () => {
+    expect(component.canManageInvoiceReminders).toBeTrue();
+    expect(component.invoiceRemindersEnabled).toBeTrue();
+    expect(component.invoiceReminderDaysBefore).toBe(3);
+    expect(component.reminderCustomerContacts.length).toBe(1);
+
+    invoiceReminderServiceSpy.updateSettings.and.returnValue(of({
+      message: 'Updated',
+      success: true,
+      response: 200,
+      data: {
+        organizationId: 'org-test-uuid-settings',
+        enabled: false,
+        daysBeforeDue: 5,
+        excludedCustomerCount: 0,
+        totalCustomerCount: 1
+      }
+    }));
+
+    component.invoiceRemindersEnabled = false;
+    component.invoiceReminderDaysBefore = 5;
+    component.saveInvoiceReminderSettings();
+
+    expect(invoiceReminderServiceSpy.updateSettings).toHaveBeenCalledWith({
+      enabled: false,
+      daysBeforeDue: 5
+    });
+    expect(component.invoiceRemindersEnabled).toBeFalse();
+    expect(component.invoiceReminderDaysBefore).toBe(5);
+  });
+
+  it('should show confirmation dialog explaining consequences when toggling off invoice reminders', async () => {
+    const dialogService = TestBed.inject(DialogService);
+    const closeSubject = new (await import('rxjs')).Subject<boolean>();
+    const openSpy = spyOn(dialogService, 'open').and.returnValue({
+      onClose: closeSubject.asObservable(),
+    } as any);
+
+    // Cancel ("Keep Enabled") path: switch must stay true before and after closing
+    component.onInvoiceRemindersToggleClick(new MouseEvent('click'));
+
+    expect(openSpy).toHaveBeenCalled();
+    const dialogConfig = openSpy.calls.mostRecent().args[1] as any;
+    expect(dialogConfig?.data?.title).toBe('Turn Off Invoice Reminders?');
+    expect(dialogConfig?.data?.messages?.join(' ')).toContain('stop all automated due-date reminder emails');
+    expect(component.invoiceRemindersEnabled).toBeTrue();
+
+    closeSubject.next(false);
+    expect(component.invoiceRemindersEnabled).toBeTrue();
+    expect(invoiceReminderServiceSpy.updateSettings).not.toHaveBeenCalled();
+
+    // Confirm ("Turn Off Reminders") path: should disable reminders and persist via updateSettings
+    invoiceReminderServiceSpy.updateSettings.and.returnValue(of({
+      message: 'Updated',
+      success: true,
+      response: 200,
+      data: {
+        organizationId: 'org-test-uuid-settings',
+        enabled: false,
+        daysBeforeDue: 3,
+        excludedCustomerCount: 0,
+        totalCustomerCount: 1
+      }
+    }));
+
+    const confirmSubject = new (await import('rxjs')).Subject<boolean>();
+    openSpy.and.returnValue({ onClose: confirmSubject.asObservable() } as any);
+
+    component.onInvoiceRemindersToggleClick(new MouseEvent('click'));
+    expect(component.invoiceRemindersEnabled).toBeTrue();
+    confirmSubject.next(true);
+
+    expect(invoiceReminderServiceSpy.updateSettings).toHaveBeenCalledWith({
+      enabled: false,
+      daysBeforeDue: 3
+    });
+    expect(component.invoiceRemindersEnabled).toBeFalse();
+
+    // Toggling back ON should persist immediately so it survives a browser refresh
+    invoiceReminderServiceSpy.updateSettings.and.returnValue(of({
+      message: 'Updated',
+      success: true,
+      response: 200,
+      data: {
+        organizationId: 'org-test-uuid-settings',
+        enabled: true,
+        daysBeforeDue: 3,
+        excludedCustomerCount: 0,
+        totalCustomerCount: 1
+      }
+    }));
+
+    component.onInvoiceRemindersToggleClick(new MouseEvent('click'));
+    expect(invoiceReminderServiceSpy.updateSettings).toHaveBeenCalledWith({
+      enabled: true,
+      daysBeforeDue: 3
+    });
+    expect(component.invoiceRemindersEnabled).toBeTrue();
+  });
+
+  it('should block non-Administrator and non-Standard members from toggling or updating invoice reminders', () => {
+    const dialogService = TestBed.inject(DialogService);
+    const openSpy = spyOn(dialogService, 'open');
+
+    for (const restrictedRole of ['SALES', 'PURCHASES', 'SALES_AND_PURCHASES', 'DRAFT_SALES_AND_PURCHASES', 'VIEWER']) {
+      userServiceSpy.getAuthenticatedUserDetails.and.returnValue(of({
+        message: 'Success',
+        success: true,
+        response: 200,
+        data: {
+          id: 'user-restricted',
+          firstName: 'Sam',
+          lastName: 'Sales',
+          fullName: 'Sam Sales',
+          gender: 'male',
+          country: 'US',
+          email: 'sam@merra.com',
+          organizationAffiliation: {
+            count: 1,
+            organizations: [
+              { organizationId: 'org-test-uuid-settings', organizationName: 'Merra Core', role: restrictedRole }
+            ]
+          }
+        }
+      }));
+
+      component.loadOrganization();
+      expect(component.canManageInvoiceReminders).toBeFalse();
+
+      component.onInvoiceRemindersToggleClick(new MouseEvent('click'));
+      component.saveInvoiceReminderSettings();
+      expect(openSpy).not.toHaveBeenCalled();
+      expect(invoiceReminderServiceSpy.updateSettings).not.toHaveBeenCalled();
+    }
   });
 
   it('should handle address dialog lifecycle', () => {
@@ -177,5 +392,23 @@ describe('OrganizationSettings', () => {
 
     expect(organizationServiceSpy.updateCurrentOrganization).toHaveBeenCalled();
     expect(component.externalLinks.length).toBe(2);
+  });
+
+  it('should persist Bills and Sales default payment terms via OrganizationService', () => {
+    component.onBillsTermTypeChange(PaymentTermTypes.OFCURRENTMONTH);
+    component.billsTermDay = 5;
+    component.onSalesTermTypeChange(PaymentTermTypes.OFFOLLOWINGMONTH);
+    component.salesTermDay = 20;
+
+    expect(component.isPaymentTermsValid).toBeTrue();
+    expect(component.hasPaymentTermsChanged()).toBeTrue();
+
+    component.updatePaymentTerms();
+
+    expect(organizationServiceSpy.updatePaymentTerms).toHaveBeenCalledWith({
+      bills: { day: 5, type: PaymentTermTypes.OFCURRENTMONTH },
+      sales: { day: 20, type: PaymentTermTypes.OFFOLLOWINGMONTH }
+    });
+    expect(component.hasPaymentTermsChanged()).toBeFalse();
   });
 });

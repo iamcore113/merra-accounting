@@ -11,9 +11,9 @@ import org.hibernate.annotations.TimeZoneStorageType;
 import org.hibernate.type.SqlTypes;
 import org.merra.embedded.PhoneDetailsEmb;
 import org.merra.entities.embedded.ContactAddressEmb;
+import org.merra.entities.embedded.PaymentTermsEmb;
 import org.merra.entities.templates.TenantAuditableEntity;
 
-import jakarta.persistence.CascadeType;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.FetchType;
@@ -71,6 +71,10 @@ public class Contact extends TenantAuditableEntity {
 	@Email(message = "Email address must be valid")
 	private String emailAddress;
 
+	@Column(name = "cc_email")
+	@Email(message = "CC email address must be valid")
+	private String ccEmail;
+
 	@JdbcTypeCode(SqlTypes.JSON)
 	@Column(name = "phone_no", columnDefinition = "jsonb")
 	private LinkedHashSet<PhoneDetailsEmb> phoneNo;
@@ -100,15 +104,18 @@ public class Contact extends TenantAuditableEntity {
 	@NotNull(message = "Customer status cannot be null")
 	private Boolean isCustomer = Boolean.FALSE;
 
+	@Column(name = "exclude_from_invoice_reminders", nullable = false)
+	private Boolean excludeFromInvoiceReminders = Boolean.FALSE;
+
 	// Only shown in GET response, not in POST/PUT
 	@JdbcTypeCode(SqlTypes.JSON_ARRAY)
 	@Column(name = "address", columnDefinition = "jsonb")
 	private List<ContactAddressEmb> address;
 
-	// Returned in GET response, not in POST/PUT
-	@ManyToOne(cascade = CascadeType.ALL, fetch = FetchType.EAGER)
-	@JoinColumn(name = "payment_terms", referencedColumnName = "payment_term_id")
-	private PaymentTerms paymentTerms;
+	// Optional contact-level payment terms override (Bills / Sales)
+	@JdbcTypeCode(SqlTypes.JSON)
+	@Column(name = "payment_terms", columnDefinition = "jsonb")
+	private PaymentTermsEmb paymentTerms;
 
 	// Returned in GET response, not in POST/PUT
 	@Column(name = "updated_date_utc")
@@ -176,6 +183,14 @@ public class Contact extends TenantAuditableEntity {
 		this.emailAddress = emailAddress;
 	}
 
+	public String getCcEmail() {
+		return ccEmail;
+	}
+
+	public void setCcEmail(String ccEmail) {
+		this.ccEmail = ccEmail;
+	}
+
 	public LinkedHashSet<PhoneDetailsEmb> getPhoneNo() {
 		return phoneNo;
 	}
@@ -232,6 +247,14 @@ public class Contact extends TenantAuditableEntity {
 		return isCustomer;
 	}
 
+	public Boolean getExcludeFromInvoiceReminders() {
+		return excludeFromInvoiceReminders;
+	}
+
+	public void setExcludeFromInvoiceReminders(Boolean excludeFromInvoiceReminders) {
+		this.excludeFromInvoiceReminders = Boolean.TRUE.equals(excludeFromInvoiceReminders) ? Boolean.TRUE : Boolean.FALSE;
+	}
+
 	public List<ContactAddressEmb> getAddress() {
 		return address;
 	}
@@ -240,11 +263,11 @@ public class Contact extends TenantAuditableEntity {
 		this.address = address;
 	}
 
-	public PaymentTerms getPaymentTerms() {
+	public PaymentTermsEmb getPaymentTerms() {
 		return paymentTerms;
 	}
 
-	public void setPaymentTerms(PaymentTerms paymentTerms) {
+	public void setPaymentTerms(PaymentTermsEmb paymentTerms) {
 		this.paymentTerms = paymentTerms;
 	}
 

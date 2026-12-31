@@ -9,6 +9,8 @@ import { InvoiceService } from '../../../../shared/services/invoice-service';
 import { ContactService } from '../../../../shared/services/contact-service';
 import { AccountService } from '../../../../shared/services/account-service';
 import { JournalService } from '../../../../shared/services/journal-service';
+import { LineItemService } from '../../../../shared/services/line-item-service';
+import { OrganizationService } from '../../../../shared/services/organization-service';
 import { InvoiceDetailResponse } from '../../../../shared/models/invoice';
 
 describe('InvoiceDetail', () => {
@@ -18,6 +20,8 @@ describe('InvoiceDetail', () => {
   let contactServiceSpy: jasmine.SpyObj<ContactService>;
   let accountServiceSpy: jasmine.SpyObj<AccountService>;
   let journalServiceSpy: jasmine.SpyObj<JournalService>;
+  let lineItemServiceSpy: jasmine.SpyObj<LineItemService>;
+  let organizationServiceSpy: jasmine.SpyObj<OrganizationService>;
   let messageServiceSpy: jasmine.SpyObj<MessageService>;
   let router: Router;
 
@@ -68,7 +72,37 @@ describe('InvoiceDetail', () => {
     contactServiceSpy = jasmine.createSpyObj('ContactService', ['getAllContacts']);
     accountServiceSpy = jasmine.createSpyObj('AccountService', ['getAllAccounts']);
     journalServiceSpy = jasmine.createSpyObj('JournalService', ['getJournalsByInvoiceId']);
+    lineItemServiceSpy = jasmine.createSpyObj('LineItemService', ['getAll']);
+    organizationServiceSpy = jasmine.createSpyObj('OrganizationService', ['getPaymentTerms']);
+    organizationServiceSpy.getPaymentTerms.and.returnValue(
+      of({
+        success: true,
+        message: 'Success',
+        response: 200,
+        data: { bills: null, sales: null }
+      })
+    );
     messageServiceSpy = jasmine.createSpyObj('MessageService', ['add']);
+
+    lineItemServiceSpy.getAll.and.returnValue(
+      of({
+        success: true,
+        message: 'Catalog',
+        response: 200,
+        data: [
+          {
+            id: 'cat-99',
+            itemCode: 'DEV-99',
+            name: 'Backend Integration',
+            description: 'API development services',
+            quantity: 3,
+            unitAmount: 200,
+            accountCode: '410',
+            accountName: 'Service Income',
+          },
+        ],
+      } as any)
+    );
 
     invoiceServiceSpy.getInvoiceById.and.returnValue(
       of({
@@ -149,6 +183,8 @@ describe('InvoiceDetail', () => {
         { provide: ContactService, useValue: contactServiceSpy },
         { provide: AccountService, useValue: accountServiceSpy },
         { provide: JournalService, useValue: journalServiceSpy },
+        { provide: LineItemService, useValue: lineItemServiceSpy },
+        { provide: OrganizationService, useValue: organizationServiceSpy },
         { provide: MessageService, useValue: messageServiceSpy },
       ],
     }).compileComponents();
@@ -267,5 +303,36 @@ describe('InvoiceDetail', () => {
     spyOn(router, 'navigate');
     component.goToPreview();
     expect(router.navigate).toHaveBeenCalledWith(['/main/invoice/preview', 'inv-1234']);
+  });
+
+  it('should populate row attributes when selecting a predefined item in edit mode', () => {
+    component.startEditing();
+    component.addLineItem();
+    const addedRow = component.editableLineItems[1];
+    expect(addedRow.lineItemId).toBeNull();
+
+    component.onCatalogItemSelect(addedRow, 'cat-99');
+
+    expect(addedRow.lineItemId).toBe('cat-99');
+    expect(addedRow.description).toBe('API development services');
+    expect(addedRow.quantity).toBe(3);
+    expect(addedRow.unitAmount).toBe(200);
+    expect(addedRow.accountCode).toBe('410');
+  });
+
+  it('should allow editing dueDate only when status is DRAFT or SUBMITTED and lock it for AUTHORISED', () => {
+    expect(component.canEditDueDate).toBeTrue();
+    component.startEditing();
+    expect(component.editForm.get('dueDate')?.enabled).toBeTrue();
+
+    component.invoice = { ...mockInvoice, status: 'SUBMITTED' };
+    expect(component.canEditDueDate).toBeTrue();
+    component.startEditing();
+    expect(component.editForm.get('dueDate')?.enabled).toBeTrue();
+
+    component.invoice = { ...mockInvoice, status: 'AUTHORISED' };
+    expect(component.canEditDueDate).toBeFalse();
+    component.startEditing();
+    expect(component.editForm.get('dueDate')?.disabled).toBeTrue();
   });
 });

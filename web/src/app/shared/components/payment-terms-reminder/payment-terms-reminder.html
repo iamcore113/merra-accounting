@@ -1,0 +1,28 @@
+<div class="payment-terms-reminder" [class.is-compact]="compact" role="note" aria-label="Payment terms due date calculation rules">
+  <div class="reminder-header">
+    <i class="pi pi-info-circle reminder-icon" aria-hidden="true"></i>
+    <span class="reminder-title">Reminder: How due dates are calculated</span>
+  </div>
+
+  <ul class="reminder-list">
+    <li>
+      <strong>Day(s) after bill/invoice date:</strong> Adds the number of days directly to the issue date.
+    </li>
+    <li>
+      <strong>Day(s) after end of month:</strong> Counts from the last day of the issue month.
+    </li>
+    <li>
+      <strong>Of the current month:</strong> Uses that day in the issue month; if that day has already passed the issue date, it automatically rolls over to the same day in the following month.
+    </li>
+    <li>
+      <strong>Of the following month:</strong> Uses that day in the next calendar month.
+    </li>
+  </ul>
+
+  <p class="reminder-footnote">
+    <i class="pi pi-calendar" aria-hidden="true"></i>
+    <span>
+      <strong>Month-end clamping:</strong> For day-of-month rules (e.g., 31st), shorter months automatically clamp to the last valid day of that month (e.g., Feb 28/29 or Apr 30).
+    </span>
+  </p>
+</div>

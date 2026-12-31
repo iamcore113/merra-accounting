@@ -1,0 +1,73 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog
+    xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+    xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+    logicalFilePath="db/changesets/organization/org-20261217-55.xml"
+    xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+        http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+
+    <!-- 1. Add line_items JSONB column to app.invoice -->
+    <changeSet id="20261217-add-invoice-line-items-jsonb" author="merra">
+        <preConditions onFail="MARK_RAN">
+            <dbms type="postgresql"/>
+            <tableExists schemaName="app" tableName="invoice"/>
+            <not>
+                <columnExists schemaName="app" tableName="invoice" columnName="line_items"/>
+            </not>
+        </preConditions>
+
+        <sql>
+            ALTER TABLE app.invoice
+                ADD COLUMN line_items jsonb NOT NULL DEFAULT '[]'::jsonb;
+        </sql>
+    </changeSet>
+
+    <!-- 2. Refactor app.line_item into the organization's predefined line item catalog -->
+    <changeSet id="20261217-refactor-line-item-to-org-catalog" author="merra">
+        <preConditions onFail="MARK_RAN">
+            <dbms type="postgresql"/>
+            <tableExists schemaName="app" tableName="line_item"/>
+            <not>
+                <columnExists schemaName="app" tableName="line_item" columnName="organization_id"/>
+            </not>
+        </preConditions>
+
+        <sql>
+            DELETE FROM app.line_item;
+
+            ALTER TABLE app.line_item
+                DROP COLUMN IF EXISTS invoice_id CASCADE,
+                DROP COLUMN IF EXISTS line_item_id CASCADE,
+                DROP COLUMN IF EXISTS line_amount CASCADE,
+                DROP COLUMN IF EXISTS tax_type CASCADE,
+                DROP COLUMN IF EXISTS tax_amount CASCADE,
+                DROP COLUMN IF EXISTS discount_rate CASCADE,
+                DROP COLUMN IF EXISTS total CASCADE;
+
+            ALTER TABLE app.line_item
+                ALTER COLUMN quantity TYPE numeric(10, 2),
+                ALTER COLUMN unit_amount TYPE numeric(19, 2);
+
+            ALTER TABLE app.line_item
+                ADD COLUMN organization_id uuid NOT NULL,
+                ADD COLUMN item_code varchar(50),
+                ADD COLUMN name varchar(150) NOT NULL,
+                ADD COLUMN created_at timestamp with time zone NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                ADD COLUMN updated_at timestamp with time zone NOT NULL DEFAULT CURRENT_TIMESTAMP;
+
+            ALTER TABLE app.line_item
+                ADD CONSTRAINT fk_line_item__organization
+                FOREIGN KEY (organization_id)
+                REFERENCES app.organization(id)
+                ON DELETE CASCADE;
+
+            CREATE INDEX idx_line_item_organization
+                ON app.line_item (organization_id, name);
+
+            CREATE UNIQUE INDEX uq_line_item_org_item_code
+                ON app.line_item (organization_id, LOWER(item_code))
+                WHERE item_code IS NOT NULL AND BTRIM(item_code) &lt;&gt; '';
+        </sql>
+    </changeSet>
+
+</databaseChangeLog>

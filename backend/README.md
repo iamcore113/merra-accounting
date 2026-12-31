@@ -359,14 +359,20 @@ docker compose up redis minio -d
 
 This is normal with AOT cache generation. First run takes 2-3 seconds as the cache is created. Subsequent runs are much faster.
 
-### Tests fail with database connection issues
+### Running Integration Tests (Testcontainers)
 
-**Solution:** Tests need the database running:
+Integration tests in `backend/main/src/test/java/org/merra/integration/` automatically provision isolated **PostgreSQL 17** (`postgres:17-alpine`), **Redis Stack** (`redis/redis-stack:latest`), and **SeaweedFS** (`chrislusf/seaweedfs:latest`) containers via **Testcontainers** — no manually started local database, Redis, or object storage services (and no `.env` file) are required.
 
-Make sure PostgreSQL (and Redis, if the test touches caching) is running and reachable via your `.env`, then run:
+Make sure your **Docker daemon** is running, then execute:
 
 ```bash
 ./mvnw test
+```
+
+To run only the Testcontainers integration suite:
+
+```bash
+./mvnw test -pl main -Dtest="org.merra.integration.*Test"
 ```
 
 ### "Main manifest attribute and .\*jar not found" error

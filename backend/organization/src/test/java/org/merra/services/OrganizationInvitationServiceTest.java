@@ -280,4 +280,44 @@ class OrganizationInvitationServiceTest {
         verify(networkKeyRepository, never()).save(any(OrganizationNetworkKey.class));
         verify(mailSender, never()).send(any(MimeMessage.class));
     }
+
+    @Test
+    void createInvitationNotifiesExistingInviteeUserAccount() {
+        NotificationService notificationService = mock(NotificationService.class);
+        OrganizationInvitationService svcWithNotif = new OrganizationInvitationService(
+                networkKeyRepository,
+                workspaceStateRepository,
+                membersRepository,
+                userAccountRepository,
+                redisTemplate,
+                mailSender,
+                null,
+                null,
+                notificationService);
+        ReflectionTestUtils.setField(svcWithNotif, "jwtSecret", TEST_SECRET);
+        ReflectionTestUtils.setField(svcWithNotif, "frontendUrl", "http://localhost:4200");
+        ReflectionTestUtils.setField(svcWithNotif, "emailFrom", "noreply@merra.example");
+
+        SecurityContextHolder.getContext().setAuthentication(
+                new UsernamePasswordAuthenticationToken(adminUser, null, adminUser.getAuthorities()));
+        when(workspaceStateRepository.findCurrentOrganizationByPrincipal()).thenReturn(Optional.of(organization));
+        when(membersRepository.save(any(OrganizationMembers.class))).thenAnswer(inv -> {
+            OrganizationMembers m = inv.getArgument(0);
+            if (m.getId() == null) ReflectionTestUtils.setField(m, "id", UUID.randomUUID());
+            return m;
+        });
+        UUID invId = UUID.randomUUID();
+        when(networkKeyRepository.save(any(OrganizationNetworkKey.class))).thenAnswer(inv -> {
+            OrganizationNetworkKey k = inv.getArgument(0);
+            ReflectionTestUtils.setField(k, "id", invId);
+            return k;
+        });
+        when(userAccountRepository.findUserByEmailIgnoreCase("invitee@example.com"))
+                .thenReturn(Optional.of(inviteeUser));
+
+        svcWithNotif.createInvitation(new CreateInvitationRequest("invitee@example.com", "STANDARD", false));
+
+        verify(notificationService, times(1)).notifyUserInvitation(
+                inviteeUser, organization.getId(), "Acme Accounting", "STANDARD", invId);
+    }
 }

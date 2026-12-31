@@ -30,6 +30,9 @@ class OrganizationAccessGuardTest {
 						OrganizationPrivilege.ORG_NETWORK_KEY_MANAGE)
 				.role(OrganizationRole.STANDARD.toAuthority()).implies(
 						OrganizationRole.SALES_AND_PURCHASES.toAuthority(),
+						OrganizationPrivilege.ORG_INVOICE_REMINDERS_READ,
+						OrganizationPrivilege.ORG_INVOICE_REMINDERS_MANAGE,
+						OrganizationPrivilege.ORG_LINE_ITEMS_MANAGE,
 						OrganizationPrivilege.ACCOUNT_WRITE,
 						OrganizationPrivilege.CONTACT_WRITE,
 						OrganizationPrivilege.JOURNAL_WRITE)
@@ -58,6 +61,7 @@ class OrganizationAccessGuardTest {
 				.role(OrganizationRole.VIEWER.toAuthority()).implies(
 						OrganizationPrivilege.ROLE_IDLE,
 						OrganizationPrivilege.ORG_READ,
+						OrganizationPrivilege.ORG_LINE_ITEMS_READ,
 						OrganizationPrivilege.ACCOUNT_READ,
 						OrganizationPrivilege.CONTACT_READ,
 						OrganizationPrivilege.SALES_READ,
@@ -133,5 +137,53 @@ class OrganizationAccessGuardTest {
 		authenticateAs(OrganizationRole.VIEWER);
 		assertThrows(AccessDeniedException.class, () -> guard.checkInvoiceWrite(false, "DRAFT"));
 		assertThrows(AccessDeniedException.class, () -> guard.checkContactWrite(true, false));
+	}
+
+	@Test
+	void onlyAdministratorAndStandardCanReadOrManageInvoiceReminders() {
+		authenticateAs(OrganizationRole.ADMINISTRATOR);
+		assertDoesNotThrow(guard::checkInvoiceRemindersRead);
+		assertDoesNotThrow(guard::checkInvoiceRemindersManage);
+
+		authenticateAs(OrganizationRole.STANDARD);
+		assertDoesNotThrow(guard::checkInvoiceRemindersRead);
+		assertDoesNotThrow(guard::checkInvoiceRemindersManage);
+
+		for (OrganizationRole forbiddenRole : List.of(
+				OrganizationRole.SALES_AND_PURCHASES,
+				OrganizationRole.SALES,
+				OrganizationRole.PURCHASES,
+				OrganizationRole.DRAFT_SALES_AND_PURCHASES,
+				OrganizationRole.VIEWER)) {
+			authenticateAs(forbiddenRole);
+			assertThrows(AccessDeniedException.class, guard::checkInvoiceRemindersRead,
+					"Expected read denial for " + forbiddenRole);
+			assertThrows(AccessDeniedException.class, guard::checkInvoiceRemindersManage,
+					"Expected manage denial for " + forbiddenRole);
+		}
+	}
+
+	@Test
+	void onlyAdministratorAndStandardCanManageLineItemsWhileAllOrgMembersCanRead() {
+		authenticateAs(OrganizationRole.ADMINISTRATOR);
+		assertDoesNotThrow(guard::checkLineItemsRead);
+		assertDoesNotThrow(guard::checkLineItemsManage);
+
+		authenticateAs(OrganizationRole.STANDARD);
+		assertDoesNotThrow(guard::checkLineItemsRead);
+		assertDoesNotThrow(guard::checkLineItemsManage);
+
+		for (OrganizationRole readOnlyCatalogRole : List.of(
+				OrganizationRole.SALES_AND_PURCHASES,
+				OrganizationRole.SALES,
+				OrganizationRole.PURCHASES,
+				OrganizationRole.DRAFT_SALES_AND_PURCHASES,
+				OrganizationRole.VIEWER)) {
+			authenticateAs(readOnlyCatalogRole);
+			assertDoesNotThrow(guard::checkLineItemsRead,
+					"Expected read allowed for " + readOnlyCatalogRole);
+			assertThrows(AccessDeniedException.class, guard::checkLineItemsManage,
+					"Expected manage denial for " + readOnlyCatalogRole);
+		}
 	}
 }

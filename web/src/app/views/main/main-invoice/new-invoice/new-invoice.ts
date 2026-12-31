@@ -1,30 +1,50 @@
-import { Component, OnInit, ChangeDetectorRef } from '@angular/core';
+import { Component, OnInit, OnDestroy, ChangeDetectorRef, ViewChild } from '@angular/core';
 import { CommonModule } from '@angular/common';
-import { Router } from '@angular/router';
-import { AbstractControl, FormBuilder, FormGroup, FormsModule, ReactiveFormsModule, Validators } from '@angular/forms';
+import { Router, RouterModule } from '@angular/router';
+import { AbstractControl, FormBuilder, FormControl, FormGroup, FormsModule, ReactiveFormsModule, Validators } from '@angular/forms';
 import { ButtonModule } from 'primeng/button';
 import { DatePickerModule } from 'primeng/datepicker';
 import { InputTextModule } from 'primeng/inputtext';
-import { SelectModule } from 'primeng/select';
+import { TextareaModule } from 'primeng/textarea';
+import { Select, SelectModule } from 'primeng/select';
 import { TableModule } from 'primeng/table';
 import { SplitButtonModule } from 'primeng/splitbutton';
 import { DialogModule } from 'primeng/dialog';
+import { DrawerModule } from 'primeng/drawer';
 import { CheckboxModule } from 'primeng/checkbox';
+import { TooltipModule } from 'primeng/tooltip';
 import { MenuItem, MessageService } from 'primeng/api';
 import { InvoiceService } from '../../../../shared/services/invoice-service';
 import { ContactService } from '../../../../shared/services/contact-service';
 import { AccountService } from '../../../../shared/services/account-service';
-import { CreateContactRequest } from '../../../../shared/models/contacts';
-import { InvoicePreviewData } from '../invoice-preview/invoice-preview';
+import { LineItemService } from '../../../../shared/services/line-item-service';
+import { OrganizationService } from '../../../../shared/services/organization-service';
+import { ContactDetailResponse, CreateContactRequest, UpdateContactRequest } from '../../../../shared/models/contacts';
+import { CatalogLineItem } from '../../../../shared/models/line-item';
+import { CurrentOrganizationResponse, PaymentTerms } from '../../../../shared/models/organization';
+import { InvoiceLogoMode } from '../../../../shared/models/invoice';
+import {
+  EffectivePaymentTermResolution,
+  calculateDueDateFromTerm,
+  formatPaymentTermSummary,
+  resolveEffectivePaymentTerm,
+} from '../../../../shared/utils/payment-terms.util';
+import { InvoicePreview, InvoicePreviewData } from '../invoice-preview/invoice-preview';
 
 export interface InvoiceLineItem {
+  lineItemId: string | null;
   itemCode: string;
+  itemName: string;
   description: string;
   quantity: number;
   price: number;
   account: string;
   taxRate: number; // percentage, e.g. 15 or 0
   amount: number;  // calculated
+}
+
+export interface CatalogLineItemOption extends CatalogLineItem {
+  displayLabel: string;
 }
 
 export interface InvoiceContactOption {
@@ -37,6 +57,8 @@ export interface InvoiceContactOption {
   displayName: string;
   accountNumber?: string;
   emailAddress?: string;
+  ccEmail?: string;
+  paymentTerms?: PaymentTerms | null;
 }
 
 @Component({
@@ -44,21 +66,26 @@ export interface InvoiceContactOption {
   standalone: true,
   imports: [
     CommonModule,
+    RouterModule,
     ReactiveFormsModule,
     FormsModule,
     ButtonModule,
     DatePickerModule,
     InputTextModule,
+    TextareaModule,
     SelectModule,
     TableModule,
     SplitButtonModule,
     DialogModule,
-    CheckboxModule
+    DrawerModule,
+    CheckboxModule,
+    TooltipModule,
+    InvoicePreview
   ],
   templateUrl: './new-invoice.html',
   styleUrl: './new-invoice.scss',
 })
-export class NewInvoice implements OnInit {
+export class NewInvoice implements OnInit, OnDestroy {
   invoiceForm!: FormGroup;
 
   // New Contact Dialog
@@ -66,12 +93,33 @@ export class NewInvoice implements OnInit {
   newContactForm!: FormGroup;
   isSubmittingContact = false;
 
+  // CC Email Right Side Drawer
+  showCcEmailDrawer = false;
+  isLoadingCcContact = false;
+  isSavingCcEmail = false;
+  ccEmailContactDetail: ContactDetailResponse | null = null;
+  ccEmailControl = new FormControl<string>('', [Validators.email]);
+
   // Invoice Number State
   customerInvoiceExistsError: string | null = null;
   isCheckingInvoiceNumber = false;
 
   // Form submission state
   isSubmitting = false;
+
+  // Live Default Template Preview state
+  showLiveTemplate = false;
+  showTemplateManageDrawer = false;
+  currentOrg: CurrentOrganizationResponse | null = null;
+  selectedContactDetail: ContactDetailResponse | null = null;
+  logoMode: InvoiceLogoMode = 'MERRA';
+  orgProfileLogoUrl: string | null = null;
+  customLogoDataUrl: string | null = null;
+  customLogoFileName: string | null = null;
+
+  // Payment terms state for default due date calculation
+  orgPaymentTerms: PaymentTerms | null = null;
+  dueDateManuallyOverridden = false;
 
   // Dropdown list options
   types = [
@@ -85,12 +133,6 @@ export class NewInvoice implements OnInit {
     { value: 'EXCLUSIVE', label: 'Tax Exclusive' },
     { value: 'INCLUSIVE', label: 'Tax Inclusive' },
     { value: 'NO_TAX', label: 'No Tax' }
-  ];
-
-  statuses = [
-    { value: 'DRAFT', label: 'Draft' },
-    { value: 'SUBMITTED', label: 'Submitted' },
-    { value: 'AUTHORISED', label: 'Authorised' }
   ];
 
   accounts = [
@@ -107,6 +149,13 @@ export class NewInvoice implements OnInit {
     { value: 5, label: 'Reduced (5%)' },
     { value: 0, label: 'Tax Exempt (0%)' }
   ];
+
+  // Predefined catalog line items
+  catalogLineItems: CatalogLineItemOption[] = [];
+  isLoadingCatalogItems = false;
+  showNoLineItemsDialog = false;
+  activeItemRowIndex: number | null = null;
+  @ViewChild('activeSelect') activeSelect?: Select;
 
   // Table variables
   lineItems: InvoiceLineItem[] = [];
@@ -134,6 +183,8 @@ export class NewInvoice implements OnInit {
     private readonly invoiceService: InvoiceService,
     private readonly contactService: ContactService,
     private readonly accountService: AccountService,
+    private readonly lineItemService: LineItemService,
+    private readonly organizationService: OrganizationService,
     private readonly router: Router,
     private readonly cdr: ChangeDetectorRef
   ) {}
@@ -269,8 +320,8 @@ export class NewInvoice implements OnInit {
       lineAmountTypes: ['EXCLUSIVE', Validators.required],
       date: [new Date(), Validators.required],
       dueDate: [new Date(Date.now() + 30 * 24 * 60 * 60 * 1000), Validators.required],
-      status: ['', Validators.required],
-      reference: ['']
+      reference: [''],
+      note: ['', Validators.maxLength(2000)]
     });
 
     this.addLineItem();
@@ -280,15 +331,24 @@ export class NewInvoice implements OnInit {
     });
 
     this.invoiceForm.get('contact')?.valueChanges.subscribe(() => {
+      this.syncInvoiceTypeForSelectedContact();
       this.validateContactInvoiceTypeMatch();
+      this.dueDateManuallyOverridden = false;
+      this.applyDefaultDueDateFromTerms();
+      this.loadSelectedContactDetail();
     });
 
     this.invoiceForm.get('type')?.valueChanges.subscribe(() => {
       this.validateContactInvoiceTypeMatch();
       this.updateInvoiceNumberValidation();
+      this.dueDateManuallyOverridden = false;
+      this.applyDefaultDueDateFromTerms();
     });
 
     this.invoiceForm.get('date')?.valueChanges.subscribe((newIssueDate) => {
+      if (!this.dueDateManuallyOverridden && this.applyDefaultDueDateFromTerms()) {
+        return;
+      }
       this.validateInvoiceDates();
       const dueDateVal = this.invoiceForm.get('dueDate')?.value;
       if (newIssueDate && dueDateVal) {
@@ -305,6 +365,7 @@ export class NewInvoice implements OnInit {
     });
 
     this.invoiceForm.get('dueDate')?.valueChanges.subscribe(() => {
+      this.dueDateManuallyOverridden = true;
       this.validateInvoiceDates();
     });
 
@@ -327,8 +388,227 @@ export class NewInvoice implements OnInit {
 
     this.updateInvoiceNumberValidation();
     this.loadInvoiceMetadata();
+    this.loadCurrentOrganization();
+    this.loadOrganizationProfileImage();
+    this.loadOrganizationPaymentTerms();
     this.loadContacts();
     this.loadAccounts();
+    this.loadCatalogLineItems();
+  }
+
+  ngOnDestroy(): void {
+    if (this.orgProfileLogoUrl) {
+      URL.revokeObjectURL(this.orgProfileLogoUrl);
+      this.orgProfileLogoUrl = null;
+    }
+  }
+
+  loadOrganizationProfileImage(): void {
+    this.organizationService.getProfileImage().subscribe({
+      next: (blob) => {
+        if (blob && blob.size > 0) {
+          if (this.orgProfileLogoUrl) {
+            URL.revokeObjectURL(this.orgProfileLogoUrl);
+          }
+          this.orgProfileLogoUrl = URL.createObjectURL(blob);
+          this.cdr.markForCheck();
+        }
+      },
+      error: () => {
+        // 404 means organization has no profile image yet
+        this.orgProfileLogoUrl = null;
+      },
+    });
+  }
+
+  selectLogoMode(mode: InvoiceLogoMode): void {
+    if (mode === 'ORGANIZATION' && !this.orgProfileLogoUrl) {
+      this.messageService.add({
+        severity: 'info',
+        summary: 'No Organization Logo',
+        detail: 'No organization profile image was found. Click "Upload Logo" to add a logo for this invoice.',
+        life: 3500,
+      });
+      return;
+    }
+    this.logoMode = mode;
+    this.cdr.markForCheck();
+  }
+
+  onCustomLogoSelected(event: Event): void {
+    const input = event.target as HTMLInputElement;
+    const file = input.files?.[0];
+    if (!file) {
+      return;
+    }
+    input.value = '';
+
+    const allowedTypes = ['image/png', 'image/jpeg', 'image/webp', 'image/svg+xml'];
+    if (!allowedTypes.includes(file.type)) {
+      this.messageService.add({
+        severity: 'error',
+        summary: 'Unsupported File',
+        detail: 'Please upload a PNG, JPEG, WEBP, or SVG image.',
+        life: 3500,
+      });
+      return;
+    }
+
+    const maxBytes = 2 * 1024 * 1024;
+    if (file.size > maxBytes) {
+      this.messageService.add({
+        severity: 'error',
+        summary: 'File Too Large',
+        detail: 'Logo image must be 2 MB or smaller.',
+        life: 3500,
+      });
+      return;
+    }
+
+    const reader = new FileReader();
+    reader.onload = () => {
+      if (typeof reader.result === 'string') {
+        this.customLogoDataUrl = reader.result;
+        this.customLogoFileName = file.name;
+        this.logoMode = 'CUSTOM';
+        this.cdr.markForCheck();
+      }
+    };
+    reader.readAsDataURL(file);
+  }
+
+  loadCurrentOrganization(): void {
+    this.organizationService.getCurrentOrganization().subscribe({
+      next: (res) => {
+        if (res?.success && 'data' in res) {
+          this.currentOrg = (res.data as CurrentOrganizationResponse) || null;
+          this.cdr.markForCheck();
+        }
+      },
+      error: () => {
+        this.currentOrg = null;
+      },
+    });
+  }
+
+  private loadSelectedContactDetail(): void {
+    const contactId = this.invoiceForm?.get('contact')?.value;
+    if (!contactId) {
+      this.selectedContactDetail = null;
+      return;
+    }
+    this.contactService.getContactById(contactId).subscribe({
+      next: (res) => {
+        if (res?.success && res.data && this.invoiceForm?.get('contact')?.value === contactId) {
+          this.selectedContactDetail = res.data;
+          this.cdr.markForCheck();
+        }
+      },
+      error: () => {
+        if (this.invoiceForm?.get('contact')?.value === contactId) {
+          this.selectedContactDetail = null;
+        }
+      },
+    });
+  }
+
+  setLiveTemplateMode(enabled: boolean): void {
+    this.showLiveTemplate = enabled;
+  }
+
+  openTemplateManageDrawer(): void {
+    this.showTemplateManageDrawer = true;
+  }
+
+  closeTemplateManageDrawer(): void {
+    this.showTemplateManageDrawer = false;
+  }
+
+  loadOrganizationPaymentTerms(): void {
+    this.organizationService.getPaymentTerms().subscribe({
+      next: (res) => {
+        if (res?.success && 'data' in res) {
+          this.orgPaymentTerms = (res.data as PaymentTerms) || null;
+          if (!this.dueDateManuallyOverridden) {
+            this.applyDefaultDueDateFromTerms();
+          }
+          this.cdr.markForCheck();
+        }
+      },
+      error: () => {
+        this.orgPaymentTerms = null;
+      },
+    });
+  }
+
+  get effectivePaymentTermResolution(): EffectivePaymentTermResolution {
+    const selectedContact = this.getSelectedContact();
+    return resolveEffectivePaymentTerm(
+      this.orgPaymentTerms,
+      selectedContact?.paymentTerms,
+      this.isCurrentTypeSupplierInvoice
+    );
+  }
+
+  get activePaymentTermHint(): string | null {
+    const res = this.effectivePaymentTermResolution;
+    if (!res.term) {
+      return null;
+    }
+    const kind = this.isCurrentTypeSupplierInvoice ? 'bills' : 'sales';
+    const prefix = res.source === 'CONTACT' ? 'Contact terms' : 'Org default';
+    return `${prefix}: ${formatPaymentTermSummary(res.term, kind)}`;
+  }
+
+  applyDefaultDueDateFromTerms(force = false): boolean {
+    const resolution = this.effectivePaymentTermResolution;
+    if (!resolution.term) {
+      return false;
+    }
+    const issueDateVal = this.invoiceForm?.get('date')?.value;
+    if (!issueDateVal) {
+      return false;
+    }
+    const computedDue = calculateDueDateFromTerm(issueDateVal, resolution.term);
+    if (!computedDue) {
+      return false;
+    }
+    if (force) {
+      this.dueDateManuallyOverridden = false;
+    }
+    this.invoiceForm.get('dueDate')?.setValue(computedDue, { emitEvent: false });
+    this.validateInvoiceDates();
+    this.cdr.markForCheck();
+    return true;
+  }
+
+  loadCatalogLineItems(): void {
+    this.isLoadingCatalogItems = true;
+    this.lineItemService.getAll().subscribe({
+      next: (res) => {
+        this.isLoadingCatalogItems = false;
+        if (res.success && Array.isArray(res.data)) {
+          this.catalogLineItems = res.data.map((item) => ({
+            ...item,
+            quantity: Number(item.quantity) || 1,
+            unitAmount: Number(item.unitAmount) || 0,
+            displayLabel: item.itemCode ? `${item.itemCode} — ${item.name}` : item.name,
+          }));
+          if (this.catalogLineItems.length === 0) {
+            this.showNoLineItemsDialog = true;
+          }
+        } else {
+          this.catalogLineItems = [];
+          this.showNoLineItemsDialog = true;
+        }
+        this.cdr.markForCheck();
+      },
+      error: () => {
+        this.isLoadingCatalogItems = false;
+        this.catalogLineItems = [];
+        this.cdr.markForCheck();
+      },
+    });
   }
 
   loadAccounts(): void {
@@ -363,17 +643,12 @@ export class NewInvoice implements OnInit {
               name: t.name
             }));
             this.invoiceForm.patchValue({ type: this.types[0].code });
+            this.syncInvoiceTypeForSelectedContact();
             this.validateContactInvoiceTypeMatch();
             this.updateInvoiceNumberValidation();
-          }
-
-          if (metadata.invoiceStatusCodes && metadata.invoiceStatusCodes.length > 0) {
-            this.statuses = metadata.invoiceStatusCodes.map(s => ({
-              value: s.code,
-              label: s.code.charAt(0).toUpperCase() + s.code.slice(1).toLowerCase()
-            }));
-            const draftStatus = this.statuses.find(s => s.value === 'DRAFT');
-            this.invoiceForm.patchValue({ status: draftStatus ? draftStatus.value : this.statuses[0].value });
+            if (!this.dueDateManuallyOverridden) {
+              this.applyDefaultDueDateFromTerms();
+            }
           }
 
           if (metadata.lineAmountTypes && metadata.lineAmountTypes.length > 0) {
@@ -413,7 +688,9 @@ export class NewInvoice implements OnInit {
                 typeInitials,
                 displayName: typeInitials ? `${c.contactName} (${typeInitials})` : c.contactName,
                 accountNumber: c.accountNumber || undefined,
-                emailAddress: c.emailAddress || undefined
+                emailAddress: c.emailAddress || undefined,
+                ccEmail: c.ccEmail || undefined,
+                paymentTerms: c.paymentTerms || null
               };
             });
             if (selectContactName) {
@@ -438,9 +715,154 @@ export class NewInvoice implements OnInit {
     return this.contacts.find(c => c.id === contactId);
   }
 
+  openCcEmailDrawer(): void {
+    const selected = this.getSelectedContact();
+    if (!selected) {
+      return;
+    }
+
+    this.showCcEmailDrawer = true;
+    this.isLoadingCcContact = true;
+    this.ccEmailContactDetail = null;
+    this.ccEmailControl.setValue(selected.ccEmail || '');
+    this.ccEmailControl.markAsPristine();
+    this.ccEmailControl.markAsUntouched();
+
+    this.contactService.getContactById(selected.id).subscribe({
+      next: (res) => {
+        this.isLoadingCcContact = false;
+        if (res.success && res.data) {
+          this.ccEmailContactDetail = res.data;
+          if (this.ccEmailControl.pristine) {
+            this.ccEmailControl.setValue(res.data.ccEmail || '');
+          }
+        }
+        this.cdr.markForCheck();
+      },
+      error: () => {
+        this.isLoadingCcContact = false;
+        this.messageService.add({
+          severity: 'error',
+          summary: 'Error',
+          detail: 'Failed to load contact details.',
+          life: 3000,
+        });
+        this.cdr.markForCheck();
+      },
+    });
+  }
+
+  closeCcEmailDrawer(): void {
+    if (this.isSavingCcEmail) {
+      return;
+    }
+    this.showCcEmailDrawer = false;
+    this.ccEmailContactDetail = null;
+  }
+
+  saveCcEmail(): void {
+    this.ccEmailControl.markAsTouched();
+    if (this.ccEmailControl.invalid) {
+      return;
+    }
+
+    const detail = this.ccEmailContactDetail;
+    const selected = this.getSelectedContact();
+    if (!detail || !selected) {
+      return;
+    }
+
+    const trimmedCc = (this.ccEmailControl.value || '').trim();
+    const payload: UpdateContactRequest = {
+      name: detail.name,
+      firstName: detail.firstName ?? null,
+      lastName: detail.lastName ?? null,
+      emailAddress: detail.emailAddress ?? null,
+      ccEmail: trimmedCc || null,
+      accountNumber: detail.accountNumber ?? null,
+      isSupplier: detail.isSupplier,
+      isCustomer: detail.isCustomer,
+      taxNumber: detail.taxNumber ?? null,
+      companyNumber: detail.companyNumber ?? null,
+      contactStatus: detail.contactStatus || 'ACTIVE',
+      isTenant: detail.isTenant ?? false,
+      counterpartyKey: detail.counterpartyKey ?? null,
+      excludeFromInvoiceReminders: detail.excludeFromInvoiceReminders ?? false,
+      paymentTerms: detail.paymentTerms ?? null,
+    };
+
+    this.isSavingCcEmail = true;
+    this.contactService.updateContact(detail.contactId, payload).subscribe({
+      next: (res) => {
+        this.isSavingCcEmail = false;
+        if (res.success) {
+          const updatedCc = res.data?.ccEmail || (trimmedCc || undefined);
+          this.contacts = this.contacts.map((c) =>
+            c.id === detail.contactId ? { ...c, ccEmail: updatedCc } : c
+          );
+          this.messageService.add({
+            severity: 'success',
+            summary: 'CC Email Saved',
+            detail: updatedCc
+              ? `Updated CC email for ${detail.name} to ${updatedCc}.`
+              : `Removed CC email for ${detail.name}.`,
+            life: 3000,
+          });
+          this.showCcEmailDrawer = false;
+          this.ccEmailContactDetail = null;
+        } else {
+          this.messageService.add({
+            severity: 'error',
+            summary: 'Error',
+            detail: res.message || 'Failed to update CC email.',
+            life: 3000,
+          });
+        }
+        this.cdr.markForCheck();
+      },
+      error: (err) => {
+        this.isSavingCcEmail = false;
+        this.messageService.add({
+          severity: 'error',
+          summary: 'Error',
+          detail: err?.error?.message || 'Failed to update CC email.',
+          life: 3000,
+        });
+        this.cdr.markForCheck();
+      },
+    });
+  }
+
   getSelectedInvoiceType(): { code: string; name: string } | undefined {
     const typeCode = this.invoiceForm?.get('type')?.value;
     return this.types.find(t => t.code === typeCode);
+  }
+
+  private syncInvoiceTypeForSelectedContact(): void {
+    const contact = this.getSelectedContact();
+    if (!contact || this.types.length === 0) {
+      return;
+    }
+
+    // Contacts marked as both Customer and Supplier can use either invoice type
+    if (contact.isCustomer && contact.isSupplier) {
+      return;
+    }
+
+    const targetType = contact.isSupplier
+      ? this.types.find(t => this.isSupplierInvoice(t.code) || this.isSupplierInvoice(t.name))
+      : contact.isCustomer
+        ? this.types.find(t => this.isCustomerInvoice(t.code) || this.isCustomerInvoice(t.name))
+        : undefined;
+
+    const typeControl = this.invoiceForm?.get('type');
+    if (targetType && typeControl && typeControl.value !== targetType.code) {
+      typeControl.setValue(targetType.code);
+    }
+  }
+
+  get noteControl(): FormControl {
+    return this.invoiceForm.get('note') as FormControl;
   }
 
   private isCustomerInvoice(typeCodeOrName?: string): boolean {
@@ -683,7 +1105,9 @@ export class NewInvoice implements OnInit {
     this.lineItems = [
       ...this.lineItems,
       {
+        lineItemId: null,
         itemCode: '',
+        itemName: '',
         description: '',
         quantity: 1,
         price: 0,
@@ -693,6 +1117,94 @@ export class NewInvoice implements OnInit {
       }
     ];
     this.calculateTotals();
+  }
+
+  activateItemSelect(rowIndex: number, event?: Event): void {
+    event?.stopPropagation();
+    this.activeItemRowIndex = rowIndex;
+    this.cdr.detectChanges();
+    setTimeout(() => {
+      this.activeSelect?.show(true);
+    }, 0);
+  }
+
+  closeItemSelect(rowIndex: number): void {
+    if (this.activeItemRowIndex === rowIndex) {
+      this.activeItemRowIndex = null;
+      this.cdr.markForCheck();
+    }
+  }
+
+  getAccountLabel(code: string): string {
+    const found = this.accounts.find((a) => a.code === code);
+    return found ? found.name : code || '';
+  }
+
+  getTaxRateLabel(rate: number): string {
+    const found = this.taxRates.find((t) => t.value === rate);
+    return found ? found.label : `${rate ?? 0}%`;
+  }
+
+  goToLineItemSettings(event?: Event): void {
+    if (event) {
+      event.preventDefault();
+      event.stopPropagation();
+    }
+    this.activeItemRowIndex = null;
+    this.showNoLineItemsDialog = false;
+    this.router.navigate(['/main/invoice/line-items']);
+  }
+
+  closeNoLineItemsDialog(): void {
+    this.showNoLineItemsDialog = false;
+    this.cdr.markForCheck();
+  }
+
+  onCatalogItemSelect(row: InvoiceLineItem, selectedId: string | null): void {
+    if (!selectedId) {
+      row.lineItemId = null;
+      row.itemCode = '';
+      row.itemName = '';
+      row.description = '';
+      row.quantity = 1;
+      row.price = 0;
+      row.amount = 0;
+      this.activeItemRowIndex = null;
+      this.calculateTotals();
+      this.cdr.markForCheck();
+      return;
+    }
+
+    const chosen = this.catalogLineItems.find((li) => li.id === selectedId);
+    if (!chosen) {
+      return;
+    }
+
+    row.lineItemId = chosen.id;
+    row.itemCode = chosen.itemCode || '';
+    row.itemName = chosen.name;
+    row.description = chosen.description;
+    row.quantity = Math.max(1, Number(chosen.quantity) || 1);
+    row.price = Math.max(0, Number(chosen.unitAmount) || 0);
+
+    if (chosen.accountCode) {
+      if (!this.accounts.some((acc) => acc.code === chosen.accountCode)) {
+        this.accounts = [
+          ...this.accounts,
+          {
+            code: chosen.accountCode,
+            name: chosen.accountName
+              ? `${chosen.accountName} (${chosen.accountCode})`
+              : `${chosen.accountCode}`,
+          },
+        ];
+      }
+      row.account = chosen.accountCode;
+    }
+
+    this.activeItemRowIndex = null;
+    this.onItemChange(row);
+    this.cdr.markForCheck();
   }
 
   deleteLineItem(index: number): void {
@@ -830,6 +1342,16 @@ export class NewInvoice implements OnInit {
       return;
     }
 
+    if (this.lineItems.some(item => !item.lineItemId)) {
+      this.messageService.add({
+        severity: 'error',
+        summary: 'Line Item Required',
+        detail: 'Please select a predefined item from the Item dropdown for every invoice row.',
+        life: 3500
+      });
+      return;
+    }
+
     const formatDate = (d: any): string => {
       if (!d) return '';
       const dateObj = d instanceof Date ? d : new Date(d);
@@ -849,9 +1371,13 @@ export class NewInvoice implements OnInit {
       status: status,
       taxEligible: true,
       reference: this.invoiceForm.get('reference')?.value?.trim() || '',
+      note: this.invoiceForm.get('note')?.value?.trim() || null,
+      logoMode: this.logoMode,
+      customLogo: this.logoMode === 'CUSTOM' ? this.customLogoDataUrl : null,
       invoiceNumber: invoiceNumberVal || null,
       lineItems: this.lineItems.map(item => ({
-        description: (item.description || item.itemCode || 'Invoice Item').trim(),
+        lineItemId: item.lineItemId,
+        description: (item.description || item.itemName || 'Invoice Item').trim(),
         quantity: Math.max(1, Number(item.quantity) || 1),
         unitAmount: Number(item.price) || 0,
         accountCode: item.account || '400',
@@ -890,6 +1416,10 @@ export class NewInvoice implements OnInit {
 
   buildPreviewData(): InvoicePreviewData {
     const contact = this.getSelectedContact();
+    const detail =
+      this.selectedContactDetail && contact && this.selectedContactDetail.contactId === contact.id
+        ? this.selectedContactDetail
+        : null;
     const invType = this.getSelectedInvoiceType();
 
     let invoiceNumberVal = this.invoiceForm.get('invoiceNumber')?.value?.trim();
@@ -906,45 +1436,67 @@ export class NewInvoice implements OnInit {
       }
     }
 
+    const firstOrgAddr = this.currentOrg?.address?.addresses?.[0];
+    const formattedOrgAddress = firstOrgAddr
+      ? [
+          ...(firstOrgAddr.addresses || []),
+          firstOrgAddr.city,
+          firstOrgAddr.postalCode,
+          firstOrgAddr.country,
+        ]
+          .filter((p) => p && String(p).trim())
+          .join(', ')
+      : undefined;
+
+    const orgDisplayName =
+      this.currentOrg?.names?.displayName?.trim() ||
+      this.currentOrg?.names?.legalName?.trim() ||
+      'Current Organization';
+
     return {
       invoiceNumber: invoiceNumberVal,
-      organizationName: 'Merra Organization',
-      organizationEmail: 'billing@merra.io',
-      organizationPhone: '+1 (555) 019-2834',
-      organizationAddress: '100 Innovation Way, Suite 400, New York, NY 10001',
-      organizationTaxNumber: 'US-94829103',
-      type: invType?.code || 'CUSTOMER_INVOICE',
-      typeName: invType?.name || 'Customer Invoice (Sales)',
-      contactName: contact?.name || 'Selected Contact',
-      contactAccountNumber: contact?.accountNumber,
+      organizationName: orgDisplayName,
+      organizationLegalName: this.currentOrg?.names?.legalName?.trim() || undefined,
+      organizationEmail: this.currentOrg?.address?.email || undefined,
+      organizationWebsite: this.currentOrg?.website?.trim() || undefined,
+      organizationAddress: formattedOrgAddress,
+      type: this.isCurrentTypeSupplierInvoice ? 'SUPPLIER_INVOICE' : 'CUSTOMER_INVOICE',
+      typeName: invType?.name || (this.isCurrentTypeSupplierInvoice ? 'Supplier Invoice (Bills)' : 'Customer Invoice (Sales)'),
+      contactName: detail?.name || contact?.name || 'Selected Contact',
+      contactFirstName: detail?.firstName || undefined,
+      contactLastName: detail?.lastName || undefined,
+      contactEmail: detail?.emailAddress || contact?.emailAddress || undefined,
+      contactAccountNumber: detail?.accountNumber || contact?.accountNumber,
       contactTypeInitials: contact?.typeInitials,
       date: this.invoiceForm.get('date')?.value || new Date(),
       dueDate: this.invoiceForm.get('dueDate')?.value || new Date(),
       lineAmountTypes: this.invoiceForm.get('lineAmountTypes')?.value || 'EXCLUSIVE',
-      status: this.invoiceForm.get('status')?.value || 'DRAFT',
+      status: 'DRAFT',
       reference: this.invoiceForm.get('reference')?.value || '',
       currencySymbol: '$',
-      lineItems: this.lineItems.map(item => ({
-        item: item.itemCode || 'Service / Product',
-        description: item.description || '',
-        account: item.account || 'Sales (200)',
-        quantity: item.quantity || 1,
-        price: item.price || 0,
-        taxRate: item.taxRate || 0,
-        amount: item.amount || 0
-      })),
+      lineItems: this.lineItems
+        .filter(item => !!item.lineItemId)
+        .map(item => ({
+          item: item.itemName || item.itemCode || 'Service / Product',
+          description: item.description || '',
+          account: item.account || '—',
+          quantity: item.quantity || 1,
+          price: item.price || 0,
+          taxRate: item.taxRate || 0,
+          amount: item.amount || 0
+        })),
       subTotal: this.subTotal,
       totalTax: this.totalTax,
       grandTotal: this.grandTotal,
-      notes: 'Payment is due according to agreed terms. Please quote invoice number upon remittance.',
-      bankDetails: {
-        bankName: 'Silicon Valley Commercial Bank',
-        accountName: 'Merra Organization',
-        accountNumber: '4829-1029-4481',
-        routingNumber: '021000021',
-        swiftBic: 'SVCBUS33'
-      }
+      notes: this.invoiceForm.get('note')?.value?.trim() || 'Payment is due according to agreed terms. Please quote invoice number upon remittance.',
+      logoMode: this.logoMode,
+      customLogo: this.logoMode === 'CUSTOM' ? this.customLogoDataUrl : null,
+      organizationLogoUrl: this.orgProfileLogoUrl
     };
+  }
+
+  get livePreviewData(): InvoicePreviewData {
+    return this.buildPreviewData();
   }
 
   onPreview(): void {

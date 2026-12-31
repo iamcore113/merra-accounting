@@ -1,0 +1,140 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog
+    xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+    xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+    logicalFilePath="db/changesets/organization/org-20261215-54.xml"
+    xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+        http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+
+    <!-- 1. Link app.notifications.organization_id to app.organization(id) -->
+    <changeSet id="20261215-add-notifications-organization-fk" author="merra">
+        <preConditions onFail="MARK_RAN">
+            <dbms type="postgresql"/>
+            <tableExists schemaName="app" tableName="notifications"/>
+            <tableExists schemaName="app" tableName="organization"/>
+            <not>
+                <foreignKeyConstraintExists schemaName="app" foreignKeyTableName="notifications" foreignKeyName="fk_notifications__organization"/>
+            </not>
+        </preConditions>
+
+        <addForeignKeyConstraint
+            baseTableSchemaName="app"
+            baseTableName="notifications"
+            baseColumnNames="organization_id"
+            constraintName="fk_notifications__organization"
+            referencedTableSchemaName="app"
+            referencedTableName="organization"
+            referencedColumnNames="id"
+            onDelete="CASCADE"/>
+    </changeSet>
+
+    <!-- 2. Add invoice reminder settings to app.organization -->
+    <changeSet id="20261215-add-organization-invoice-reminder-settings" author="merra">
+        <preConditions onFail="MARK_RAN">
+            <dbms type="postgresql"/>
+            <tableExists schemaName="app" tableName="organization"/>
+            <not>
+                <columnExists schemaName="app" tableName="organization" columnName="invoice_reminders_enabled"/>
+            </not>
+        </preConditions>
+
+        <addColumn schemaName="app" tableName="organization">
+            <column name="invoice_reminders_enabled" type="boolean" defaultValueBoolean="true">
+                <constraints nullable="false"/>
+            </column>
+            <column name="invoice_reminder_days_before" type="integer" defaultValueNumeric="3">
+                <constraints nullable="false"/>
+            </column>
+        </addColumn>
+    </changeSet>
+
+    <!-- 3. Add contact-level invoice reminder exclusion flag -->
+    <changeSet id="20261215-add-contact-invoice-reminder-exclusion" author="merra">
+        <preConditions onFail="MARK_RAN">
+            <dbms type="postgresql"/>
+            <tableExists schemaName="app" tableName="organization_contacts"/>
+            <not>
+                <columnExists schemaName="app" tableName="organization_contacts" columnName="exclude_from_invoice_reminders"/>
+            </not>
+        </preConditions>
+
+        <addColumn schemaName="app" tableName="organization_contacts">
+            <column name="exclude_from_invoice_reminders" type="boolean" defaultValueBoolean="false">
+                <constraints nullable="false"/>
+            </column>
+        </addColumn>
+    </changeSet>
+
+    <!-- 4. Create app.invoice_reminder_logs table for idempotent reminder delivery -->
+    <changeSet id="20261215-create-invoice-reminder-logs-table" author="merra">
+        <preConditions onFail="MARK_RAN">
+            <dbms type="postgresql"/>
+            <not>
+                <tableExists schemaName="app" tableName="invoice_reminder_logs"/>
+            </not>
+        </preConditions>
+
+        <createTable schemaName="app" tableName="invoice_reminder_logs">
+            <column name="id" type="uuid" defaultValueComputed="uuid_generate_v4()">
+                <constraints primaryKey="true" nullable="false" unique="true"/>
+            </column>
+            <column name="organization_id" type="uuid">
+                <constraints
+                    nullable="false"
+                    foreignKeyName="fk_invoice_reminder_logs__organization"
+                    referencedTableSchemaName="app"
+                    referencedTableName="organization"
+                    referencedColumnNames="id"
+                    deleteCascade="true"/>
+            </column>
+            <column name="invoice_id" type="uuid">
+                <constraints
+                    nullable="false"
+                    foreignKeyName="fk_invoice_reminder_logs__invoice"
+                    referencedTableSchemaName="app"
+                    referencedTableName="invoice"
+                    referencedColumnNames="invoice_id"
+                    deleteCascade="true"/>
+            </column>
+            <column name="contact_id" type="uuid">
+                <constraints
+                    nullable="false"
+                    foreignKeyName="fk_invoice_reminder_logs__contact"
+                    referencedTableSchemaName="app"
+                    referencedTableName="organization_contacts"
+                    referencedColumnNames="contact_id"
+                    deleteCascade="true"/>
+            </column>
+            <column name="due_date_snapshot" type="date">
+                <constraints nullable="false"/>
+            </column>
+            <column name="recipient_email" type="varchar(255)">
+                <constraints nullable="true"/>
+            </column>
+            <column name="email_sent" type="boolean" defaultValueBoolean="false">
+                <constraints nullable="false"/>
+            </column>
+            <column name="in_app_user_notified" type="boolean" defaultValueBoolean="false">
+                <constraints nullable="false"/>
+            </column>
+            <column name="in_app_org_notified" type="boolean" defaultValueBoolean="false">
+                <constraints nullable="false"/>
+            </column>
+            <column name="sent_at" type="timestamp with time zone" defaultValueComputed="CURRENT_TIMESTAMP">
+                <constraints nullable="false"/>
+            </column>
+        </createTable>
+
+        <addUniqueConstraint
+            schemaName="app"
+            tableName="invoice_reminder_logs"
+            columnNames="invoice_id, due_date_snapshot"
+            constraintName="uq_invoice_reminder_logs_invoice_due_date"/>
+
+        <createIndex schemaName="app" tableName="invoice_reminder_logs" indexName="idx_invoice_reminder_logs_org">
+            <column name="organization_id"/>
+            <column name="sent_at" descending="true"/>
+        </createIndex>
+    </changeSet>
+
+</databaseChangeLog>

@@ -1,0 +1,132 @@
+<div class="notification-bell-wrapper">
+  <button
+    type="button"
+    class="bell-trigger-btn"
+    [class.active]="isOpen()"
+    pTooltip="Notifications"
+    tooltipPosition="bottom"
+    aria-label="Notifications"
+    [attr.aria-expanded]="isOpen()"
+    (click)="toggleDropdown()">
+    <i class="pi pi-bell"></i>
+    @if (unreadCount() > 0) {
+      <span class="unread-badge" aria-label="Unread notifications">{{ badgeLabel() }}</span>
+    }
+  </button>
+
+  @if (isOpen()) {
+    <div class="notification-popover" role="dialog" aria-label="Notifications">
+      <div class="popover-header">
+        <div class="popover-title-row">
+          <span class="popover-title">Notifications</span>
+          @if (unreadCount() > 0) {
+            <span class="unread-pill">{{ unreadCount() }} unread</span>
+          }
+        </div>
+        <div class="popover-actions">
+          <button
+            type="button"
+            class="header-action-link"
+            [class.active]="unreadOnly()"
+            (click)="toggleUnreadOnly()">
+            {{ unreadOnly() ? 'Showing unread' : 'Unread only' }}
+          </button>
+          @if (unreadCount() > 0) {
+            <button type="button" class="header-action-link" (click)="markAllRead()">
+              Mark all read
+            </button>
+          }
+        </div>
+      </div>
+
+      @if (showOrgTab) {
+        <div class="scope-tabs" role="tablist">
+          <button
+            type="button"
+            role="tab"
+            class="scope-tab"
+            [class.active]="activeScope() === 'ALL'"
+            (click)="setScope('ALL')">
+            All
+          </button>
+          <button
+            type="button"
+            role="tab"
+            class="scope-tab"
+            [class.active]="activeScope() === 'USER'"
+            (click)="setScope('USER')">
+            Personal
+          </button>
+          <button
+            type="button"
+            role="tab"
+            class="scope-tab"
+            [class.active]="activeScope() === 'ORGANIZATION'"
+            (click)="setScope('ORGANIZATION')">
+            Organization
+          </button>
+        </div>
+      }
+
+      <div class="notification-list">
+        @if (isLoading() && notifications().length === 0) {
+          <div class="empty-state">
+            <i class="pi pi-spin pi-spinner"></i>
+            <span>Loading notifications...</span>
+          </div>
+        } @else if (notifications().length === 0) {
+          <div class="empty-state">
+            <i class="pi pi-inbox"></i>
+            <span>{{ unreadOnly() ? 'No unread notifications' : 'You are all caught up!' }}</span>
+          </div>
+        } @else {
+          @for (item of notifications(); track item.id) {
+            <div
+              class="notification-item"
+              [class.unread]="!item.read"
+              (click)="markRead(item)">
+              <div class="item-icon" [attr.data-type]="item.type">
+                <i class="pi" [ngClass]="getIconForType(item.type)"></i>
+              </div>
+
+              <div class="item-body">
+                <div class="item-top-row">
+                  <span class="item-title">{{ item.title }}</span>
+                  <span class="scope-tag" [class.org-scope]="item.scope === 'ORGANIZATION'">
+                    {{ item.scope === 'ORGANIZATION' ? 'Org' : 'Personal' }}
+                  </span>
+                </div>
+                <p class="item-message">{{ item.message }}</p>
+                <div class="item-footer-row">
+                  <span class="item-time" [pTooltip]="(item.createdAt | date:'medium') || ''">
+                    {{ formatRelativeTime(item.createdAt) }}
+                  </span>
+                  <div class="item-controls">
+                    @if (!item.read) {
+                      <button
+                        type="button"
+                        class="control-btn"
+                        pTooltip="Mark as read"
+                        tooltipPosition="top"
+                        (click)="markRead(item, $event)">
+                        <i class="pi pi-check"></i>
+                      </button>
+                    }
+                    <button
+                      type="button"
+                      class="control-btn dismiss-btn"
+                      pTooltip="Dismiss"
+                      tooltipPosition="top"
+                      (click)="dismiss(item, $event)">
+                      <i class="pi pi-times"></i>
+                    </button>
+                  </div>
+                </div>
+              </div>
+            </div>
+          }
+        }
+      </div>
+    </div>
+  }
+</div>

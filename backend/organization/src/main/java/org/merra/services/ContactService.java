@@ -1,17 +1,21 @@
 package org.merra.services;
 
 import java.util.List;
+import java.util.Locale;
 import java.util.UUID;
 
 import org.merra.dto.CompleteContactRequest;
 import org.merra.dto.ContactDetailResponse;
 import org.merra.dto.ContactResponse;
 import org.merra.dto.ContactsByOrganizationResponse;
+import org.merra.dto.ContactsPageResponse;
 import org.merra.dto.NewContactrequest;
+import org.merra.dto.PaymentTermsDto;
 import org.merra.dto.ResolveNetworkKeyResponse;
 import org.merra.dto.UpdateContactRequest;
 import org.merra.entities.Contact;
 import org.merra.entities.Organization;
+import org.merra.entities.embedded.PaymentTermsEmb;
 import org.merra.exception.ResourceAlreadyExistsException;
 import org.merra.exceptions.OrganizationExceptions;
 import org.merra.mapper.ContactMapper;
@@ -20,7 +24,11 @@ import org.merra.repositories.OrganizationRepository;
 import org.merra.repositories.UserWorkspaceStateRepository;
 import org.merra.repositories.projections.ContactsByOrganizationSelection;
 import org.merra.security.OrganizationAccessGuard;
+import org.merra.utilities.PaymentTermsCalculator;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.validation.annotation.Validated;
 
@@ -83,6 +91,8 @@ public class ContactService {
 		contact.setLastName(request.lastName());
 		String email = (request.emailAddress() != null && !request.emailAddress().isBlank()) ? request.emailAddress().trim() : null;
 		contact.setEmailAddress(email);
+		String ccEmail = (request.ccEmail() != null && !request.ccEmail().isBlank()) ? request.ccEmail().trim() : null;
+		contact.setCcEmail(ccEmail);
 
 		Organization currentOrg = userWorkspaceStateRepository.findCurrentOrganizationByPrincipal()
 				.orElseThrow(() -> new EntityNotFoundException(OrganizationExceptions.NOT_FOUND_CURRENT_ORGANIZATION));
@@ -98,6 +108,11 @@ public class ContactService {
 		}
 		contact.setIsSupplier(isSup);
 		contact.setIsCustomer(isCust);
+		boolean requestedExclude = Boolean.TRUE.equals(request.excludeFromInvoiceReminders());
+		if (requestedExclude && organizationAccessGuard != null) {
+			organizationAccessGuard.checkInvoiceRemindersManage();
+		}
+		contact.setExcludeFromInvoiceReminders(requestedExclude);
 
 		String expectedPrefix = (isCust && isSup) ? "BOTH" : isSup ? "SUP" : "CUST";
 		String accNum = request.accountNumber();
@@ -118,6 +133,15 @@ public class ContactService {
 
 		contact.setTaxNumber(request.taxNumber());
 		contact.setCompanyNumber(request.companyNumber());
+		contact.setPaymentTerms(resolveScopedContactPaymentTerms(request.paymentTerms(), isCust, isSup));
+		if (request.excludeFromInvoiceReminders() != null) {
+			boolean currentExclude = Boolean.TRUE.equals(contact.getExcludeFromInvoiceReminders());
+			boolean nextExclude = Boolean.TRUE.equals(request.excludeFromInvoiceReminders());
+			if (currentExclude != nextExclude && organizationAccessGuard != null) {
+				organizationAccessGuard.checkInvoiceRemindersManage();
+			}
+			contact.setExcludeFromInvoiceReminders(nextExclude);
+		}
 		if (request.contactStatus() != null && !request.contactStatus().isBlank()) {
 			contact.setContactStatus(request.contactStatus());
 		} else {
@@ -186,6 +210,43 @@ public class ContactService {
 		return contactMapper.toContactsByOrganizationSelections(contactsByOrganization);
 	}
 
+	/**
+	 * Retrieves a paginated slice of contacts for the current organization,
+	 * optionally filtered by name, account number, email, or CC email.
+	 */
+	public ContactsPageResponse getContactsPage(int page, int size, String search) {
+		final UUID organizationId = userWorkspaceStateRepository.findCurrentOrganizationByPrincipal()
+				.orElseThrow(() -> new EntityNotFoundException(OrganizationExceptions.NOT_FOUND_CURRENT_ORGANIZATION))
+				.getId();
+
+		if (organizationId == null) {
+			throw new IllegalStateException("Organization tenant ID is not set in the context");
+		}
+		if (!organizationRepository.existsById(organizationId)) {
+			throw new EntityNotFoundException(OrganizationExceptions.NOT_FOUND_ORGANIZATION);
+		}
+
+		int safePage = Math.max(0, page);
+		int safeSize = Math.min(Math.max(1, size), 100);
+		String searchPattern = (search != null && !search.isBlank())
+				? "%" + search.trim().toLowerCase(Locale.ROOT) + "%"
+				: "";
+
+		Pageable pageable = PageRequest.of(safePage, safeSize);
+		Page<ContactsByOrganizationSelection> pageResult = contactRepository
+				.findContactsByOrganizationIdPaged(organizationId, searchPattern, pageable);
+
+		List<ContactsByOrganizationResponse> items = contactMapper
+				.toContactsByOrganizationSelections(pageResult.getContent());
+
+		return new ContactsPageResponse(
+				items,
+				pageResult.getTotalElements(),
+				pageResult.getTotalPages(),
+				pageResult.getNumber(),
+				pageResult.getSize());
+	}
+
 	public ContactDetailResponse getContactById(UUID contactId) {
 		if (contactId == null) {
 			throw new IllegalArgumentException("Contact ID cannot be null");
@@ -222,6 +283,8 @@ public class ContactService {
 
 		String email = (request.emailAddress() != null && !request.emailAddress().isBlank()) ? request.emailAddress().trim() : null;
 		contact.setEmailAddress(email);
+		String ccEmail = (request.ccEmail() != null && !request.ccEmail().isBlank()) ? request.ccEmail().trim() : null;
+		contact.setCcEmail(ccEmail);
 
 		boolean isSup = Boolean.TRUE.equals(request.isSupplier());
 		boolean isCust = Boolean.TRUE.equals(request.isCustomer());
@@ -233,6 +296,11 @@ public class ContactService {
 		}
 		contact.setIsSupplier(isSup);
 		contact.setIsCustomer(isCust);
+		boolean requestedExclude = Boolean.TRUE.equals(request.excludeFromInvoiceReminders());
+		if (requestedExclude && organizationAccessGuard != null) {
+			organizationAccessGuard.checkInvoiceRemindersManage();
+		}
+		contact.setExcludeFromInvoiceReminders(requestedExclude);
 
 		String expectedPrefix = (isCust && isSup) ? "BOTH" : isSup ? "SUP" : "CUST";
 		String accNum = request.accountNumber();
@@ -258,6 +326,15 @@ public class ContactService {
 
 		contact.setTaxNumber(request.taxNumber());
 		contact.setCompanyNumber(request.companyNumber());
+		contact.setPaymentTerms(resolveScopedContactPaymentTerms(request.paymentTerms(), isCust, isSup));
+		if (request.excludeFromInvoiceReminders() != null) {
+			boolean currentExclude = Boolean.TRUE.equals(contact.getExcludeFromInvoiceReminders());
+			boolean nextExclude = Boolean.TRUE.equals(request.excludeFromInvoiceReminders());
+			if (currentExclude != nextExclude && organizationAccessGuard != null) {
+				organizationAccessGuard.checkInvoiceRemindersManage();
+			}
+			contact.setExcludeFromInvoiceReminders(nextExclude);
+		}
 		if (request.contactStatus() != null && !request.contactStatus().isBlank()) {
 			contact.setContactStatus(request.contactStatus());
 		}
@@ -292,6 +369,22 @@ public class ContactService {
 		}
 
 		contactRepository.delete(contact);
+	}
+
+	private PaymentTermsEmb resolveScopedContactPaymentTerms(
+			PaymentTermsDto requestedTerms,
+			boolean isCustomer,
+			boolean isSupplier) {
+		PaymentTermsEmb normalized = PaymentTermsCalculator.validateAndNormalize(requestedTerms, false);
+		if (normalized == null) {
+			return null;
+		}
+		PaymentTermsEmb.Term bills = isSupplier ? normalized.getBills() : null;
+		PaymentTermsEmb.Term sales = isCustomer ? normalized.getSales() : null;
+		if (bills == null && sales == null) {
+			return null;
+		}
+		return new PaymentTermsEmb(bills, sales);
 	}
 
 	/**

@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog
+    xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+    xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+    logicalFilePath="db/changesets/organization/org-20261231-59.xml"
+    xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+        http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+
+    <!-- Add optional per-invoice logo customization fields -->
+    <changeSet id="20261231-add-invoice-logo-columns" author="merra">
+        <preConditions onFail="MARK_RAN">
+            <dbms type="postgresql"/>
+            <tableExists schemaName="app" tableName="invoice"/>
+        </preConditions>
+
+        <sql splitStatements="false">
+            DO $$
+            BEGIN
+                IF NOT EXISTS (
+                    SELECT 1 FROM information_schema.columns
+                    WHERE table_schema = 'app' AND table_name = 'invoice' AND column_name = 'logo_mode'
+                ) THEN
+                    ALTER TABLE app.invoice ADD COLUMN logo_mode VARCHAR(20) NULL;
+                END IF;
+
+                IF NOT EXISTS (
+                    SELECT 1 FROM information_schema.columns
+                    WHERE table_schema = 'app' AND table_name = 'invoice' AND column_name = 'custom_logo'
+                ) THEN
+                    ALTER TABLE app.invoice ADD COLUMN custom_logo TEXT NULL;
+                END IF;
+            END $$;
+        </sql>
+    </changeSet>
+
+</databaseChangeLog>

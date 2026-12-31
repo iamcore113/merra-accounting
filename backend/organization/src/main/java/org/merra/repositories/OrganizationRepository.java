@@ -1,10 +1,12 @@
 package org.merra.repositories;
 
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
 import org.merra.entities.Organization;
 import org.merra.entities.UserAccount;
+import org.merra.enums.StatusEn;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
@@ -31,5 +33,12 @@ public interface OrganizationRepository extends JpaRepository<Organization, UUID
 	boolean existsByDisplayNameOrLegalNameIgnoreCase(@Param("name") String name);
 
 	boolean existsByDisplayNameIgnoreCase(String displayName);
+
+	@Query("""
+			SELECT org FROM Organization org
+			WHERE org.status = :status
+			  AND org.invoiceRemindersEnabled = true
+			""")
+	List<Organization> findActiveOrganizationsWithInvoiceRemindersEnabled(@Param("status") StatusEn status);
 
 }

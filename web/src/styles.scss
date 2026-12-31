@@ -463,3 +463,25 @@ button,
     display: none !important;
   }
 }
+
+// Floating hover card for truncated line item descriptions
+.p-tooltip.desc-hover-popover {
+  max-width: 360px !important;
+
+  .p-tooltip-text {
+    background-color: #ffffff !important;
+    color: #1e293b !important;
+    border: 1px solid #cbd5e1 !important;
+    border-radius: 6px !important;
+    padding: 0.65rem 0.85rem !important;
+    font-size: 0.8125rem !important;
+    line-height: 1.5 !important;
+    box-shadow: 0 10px 25px -5px rgba(15, 23, 42, 0.14), 0 4px 10px -4px rgba(15, 23, 42, 0.08) !important;
+    white-space: pre-wrap !important;
+    word-break: break-word !important;
+  }
+
+  .p-tooltip-arrow {
+    border-top-color: #cbd5e1 !important;
+  }
+}

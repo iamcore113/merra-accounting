@@ -5,6 +5,24 @@
       <p class="page-subtitle">Track, approve, and manage customer sales and supplier expenses</p>
     </div>
     <div class="header-actions">
+      <a routerLink="/main/invoice/line-items">
+        <p-button
+          label="Line Item Settings"
+          icon="pi pi-sliders-h"
+          [outlined]="true"
+          [size]="'small'"
+          pTooltip="Create and manage predefined invoice line items">
+        </p-button>
+      </a>
+      <a routerLink="/main/invoice/import">
+        <p-button
+          label="Import Invoices"
+          icon="pi pi-upload"
+          [outlined]="true"
+          [size]="'small'"
+          pTooltip="Import bulk customer or supplier invoices from Excel or CSV">
+        </p-button>
+      </a>
       <a routerLink="/main/invoice/new">
         <p-button label="New Invoice" icon="pi pi-plus" [size]="'small'"></p-button>
       </a>
@@ -73,6 +91,13 @@
           [class.active]="selectedStatus === 'PAID'"
           (click)="setStatus('PAID')">
           Paid
+        </button>
+        <button
+          type="button"
+          class="tab-btn"
+          [class.active]="selectedStatus === 'VOIDED'"
+          (click)="setStatus('VOIDED')">
+          Voided
         </button>
       </div>
 
@@ -184,14 +209,23 @@
             </td>
             <td class="text-right font-medium">${{ inv.totalAmount | number:'1.2-2' }}</td>
             <td class="text-center">
-              <p-button
-                icon="pi pi-eye"
-                [rounded]="true"
-                [text]="true"
-                [size]="'small'"
-                pTooltip="Preview Invoice"
-                [routerLink]="['/main/invoice/preview', inv.id]">
-              </p-button>
+              <span
+                class="preview-trigger-wrap"
+                (mouseenter)="onPreviewHoverStart($event, inv)"
+                (mouseleave)="onPreviewHoverEnd()"
+                (focusin)="onPreviewHoverStart($event, inv)"
+                (focusout)="onPreviewHoverEnd()">
+                <p-button
+                  icon="pi pi-eye"
+                  [rounded]="true"
+                  [text]="true"
+                  [size]="'small'"
+                  aria-label="Preview Invoice"
+                  [attr.aria-describedby]="hoveredInvoiceId === inv.id ? 'invoice-pdf-hovercard' : null"
+                  [routerLink]="['/main/invoice/preview', inv.id]"
+                  (onClick)="hideInvoicePreview()">
+                </p-button>
+              </span>
             </td>
           </tr>
         }
@@ -219,5 +253,42 @@
         </tr>
       </ng-template>
     </p-table>
+  </div>
+
+  <!-- Hover PDF Preview Popover -->
+  <div
+    #previewPopover
+    id="invoice-pdf-hovercard"
+    popover="hint"
+    role="tooltip"
+    class="invoice-pdf-hovercard"
+    [class.is-open]="isPreviewOpen"
+    [class.placement-top]="previewPlacement === 'top'"
+    [class.placement-bottom]="previewPlacement === 'bottom'"
+    [style.top.px]="popoverTop"
+    [style.left.px]="popoverLeft"
+    [style.--arrow-left.px]="arrowLeft"
+    (mouseenter)="onPopoverMouseEnter()"
+    (mouseleave)="onPopoverMouseLeave()"
+    (toggle)="onPopoverToggle($event)">
+    <div class="hovercard-header">
+      <button
+        type="button"
+        class="hovercard-close-btn"
+        aria-label="Close invoice preview"
+        (click)="hideInvoicePreview()">
+        <i class="pi pi-times"></i>
+      </button>
+    </div>
+    <div class="hovercard-pdf-frame">
+      <div class="hovercard-pdf-scale">
+        <app-invoice-preview
+          [invoice]="hoveredPreviewData"
+          [isLoading]="isPreviewLoading"
+          [isModal]="true">
+        </app-invoice-preview>
+      </div>
+    </div>
+    <span class="hovercard-arrow" aria-hidden="true"></span>
   </div>
 </section>

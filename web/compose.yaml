@@ -1,0 +1,24 @@
+services:
+  frontend:
+    container_name: merra-accounting-frontend
+    build:
+      context: .
+      dockerfile: Dockerfile
+      args:
+        NG_APP_BASE_URL: ${NG_APP_BASE_URL:-}
+        NG_APP_HEALTH_URL: ${NG_APP_HEALTH_URL:-}
+        NG_APP_API_VERSION: ${NG_APP_API_VERSION:-}
+    restart: unless-stopped
+    ports:
+      - "${FRONTEND_PORT:-4200}:80"
+    environment:
+      BACKEND_HEALTH_URL: ${BACKEND_HEALTH_URL:-http://backend:8080/actuator/health,http://host.docker.internal:8080/actuator/health}
+      BACKEND_WAIT_TIMEOUT: ${BACKEND_WAIT_TIMEOUT:-180}
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO /dev/null http://127.0.0.1/ || exit 1"]
+      interval: 5s
+      timeout: 5s
+      retries: 36
+      start_period: 15s

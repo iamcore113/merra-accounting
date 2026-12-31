@@ -1,4 +1,4 @@
-import { Component, OnInit, ChangeDetectorRef, inject } from '@angular/core';
+import { Component, OnInit, ChangeDetectorRef, ElementRef, ViewChild, inject } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { ActivatedRoute, Router, RouterModule } from '@angular/router';
 import { FormBuilder, FormGroup, FormsModule, ReactiveFormsModule, Validators } from '@angular/forms';
@@ -7,9 +7,10 @@ import { TagModule } from 'primeng/tag';
 import { TooltipModule } from 'primeng/tooltip';
 import { SkeletonModule } from 'primeng/skeleton';
 import { TableModule } from 'primeng/table';
-import { SelectModule } from 'primeng/select';
+import { Select, SelectModule } from 'primeng/select';
 import { DatePickerModule } from 'primeng/datepicker';
 import { InputTextModule } from 'primeng/inputtext';
+import { TextareaModule } from 'primeng/textarea';
 import { DialogModule } from 'primeng/dialog';
 import { MessageService } from 'primeng/api';
 
@@ -17,11 +18,25 @@ import { InvoiceService } from '../../../../shared/services/invoice-service';
 import { ContactService } from '../../../../shared/services/contact-service';
 import { AccountService } from '../../../../shared/services/account-service';
 import { JournalService } from '../../../../shared/services/journal-service';
+import { LineItemService } from '../../../../shared/services/line-item-service';
+import { OrganizationService } from '../../../../shared/services/organization-service';
 import { InvoiceDetailResponse, InvoiceLineItemDetail } from '../../../../shared/models/invoice';
+import { CatalogLineItem } from '../../../../shared/models/line-item';
 import { JournalResponse } from '../../../../shared/models/journals';
+import { PaymentTerms } from '../../../../shared/models/organization';
+import {
+  EffectivePaymentTermResolution,
+  calculateDueDateFromTerm,
+  formatPaymentTermSummary,
+  resolveEffectivePaymentTerm,
+} from '../../../../shared/utils/payment-terms.util';
 
 export interface EditableLineItem {
   id?: string;
+  lineItemId?: string | null;
+  itemCode?: string | null;
+  itemName?: string | null;
+  isLegacyUnlocked?: boolean;
   description: string;
   quantity: number;
   unitAmount: number;
@@ -33,6 +48,18 @@ export interface EditableLineItem {
   total: number;
 }
 
+export type DetailCellColumn =
+  | 'item'
+  | 'description'
+  | 'account'
+  | 'quantity'
+  | 'unitAmount'
+  | 'discountRate';
+
+export interface CatalogSelectOption extends CatalogLineItem {
+  displayLabel: string;
+}
+
 export interface ContactOption {
   id: string;
   name: string;
@@ -40,6 +67,7 @@ export interface ContactOption {
   isSupplier: boolean;
   typeInitials: 'CT' | 'SP' | 'BT' | '';
   displayName: string;
+  paymentTerms?: PaymentTerms | null;
 }
 
 @Component({
@@ -58,6 +86,7 @@ export interface ContactOption {
     SelectModule,
     DatePickerModule,
     InputTextModule,
+    TextareaModule,
     DialogModule,
   ],
   templateUrl: './invoice-detail.html',
@@ -71,6 +100,8 @@ export class InvoiceDetail implements OnInit {
   private readonly contactService = inject(ContactService);
   private readonly accountService = inject(AccountService);
   private readonly journalService = inject(JournalService);
+  private readonly lineItemService = inject(LineItemService);
+  private readonly organizationService = inject(OrganizationService);
   private readonly messageService = inject(MessageService);
   private readonly cdr = inject(ChangeDetectorRef);
 
@@ -97,6 +128,11 @@ export class InvoiceDetail implements OnInit {
   // Dropdowns
   contacts: ContactOption[] = [];
   invoiceTypes: { id: string; name: string }[] = [];
+  catalogLineItems: CatalogSelectOption[] = [];
+  orgPaymentTerms: PaymentTerms | null = null;
+  activeCell: { rowIndex: number; column: DetailCellColumn } | null = null;
+  @ViewChild('activeSelect') activeSelect?: Select;
+  @ViewChild('activeInput') activeInput?: ElementRef<HTMLInputElement>;
 
   readonly lineAmountTypeOptions = [
     { label: 'Tax Exclusive', value: 'EXCLUSIVE' },
@@ -111,6 +147,47 @@ export class InvoiceDetail implements OnInit {
     { label: 'Paid', value: 'PAID' },
     { label: 'Voided', value: 'VOIDED' },
   ];
+
+  private static readonly ALLOWED_NEXT_STATUSES: Record<string, string[]> = {
+    DRAFT: ['SUBMITTED', 'AUTHORISED'],
+    SUBMITTED: ['AUTHORISED'],
+    AUTHORISED: ['PAID', 'VOIDED'],
+    APPROVED: ['PAID', 'VOIDED'],
+    PAID: [],
+    VOIDED: [],
+    DELETED: [],
+  };
+
+  get canEdit(): boolean {
+    const s = this.invoice?.status?.toUpperCase();
+    return s === 'DRAFT' || s === 'SUBMITTED' || s === 'AUTHORISED' || s === 'APPROVED';
+  }
+
+  get canEditDueDate(): boolean {
+    const s = this.invoice?.status?.toUpperCase();
+    return s === 'DRAFT' || s === 'SUBMITTED';
+  }
+
+  get canDelete(): boolean {
+    const s = this.invoice?.status?.toUpperCase();
+    return s === 'DRAFT' || s === 'SUBMITTED';
+  }
+
+  get allowedNextStatusOptions(): { label: string; value: string }[] {
+    const s = this.invoice?.status?.toUpperCase() || '';
+    const allowed = InvoiceDetail.ALLOWED_NEXT_STATUSES[s] ?? [];
+    return this.statusOptions.filter((opt) => allowed.includes(opt.value));
+  }
+
+  get editableStatusOptions(): { label: string; value: string }[] {
+    const current = this.invoice?.status?.toUpperCase() || '';
+    const allowed = new Set([current, ...(InvoiceDetail.ALLOWED_NEXT_STATUSES[current] ?? [])]);
+    return this.statusOptions.filter((opt) => allowed.has(opt.value));
+  }
+
+  get canChangeStatus(): boolean {
+    return this.allowedNextStatusOptions.length > 0;
+  }
 
   accountOptions = [
     { label: 'Sales Revenue (400)', value: '400' },
@@ -140,6 +217,110 @@ export class InvoiceDetail implements OnInit {
     this.loadContacts();
     this.loadMetadata();
     this.loadAccounts();
+    this.loadCatalogLineItems();
+    this.loadOrganizationPaymentTerms();
+  }
+
+  loadOrganizationPaymentTerms(): void {
+    this.organizationService.getPaymentTerms().subscribe({
+      next: (res) => {
+        if (res?.success && 'data' in res) {
+          this.orgPaymentTerms = (res.data as PaymentTerms) || null;
+          this.cdr.markForCheck();
+        }
+      },
+      error: () => {
+        this.orgPaymentTerms = null;
+      },
+    });
+  }
+
+  private isSelectedTypeSupplier(): boolean {
+    const typeId = this.editForm?.get('invoiceType')?.value;
+    const found = this.invoiceTypes.find((t) => t.id === typeId);
+    const nameOrType = (found?.name || this.invoice?.type || '').toUpperCase();
+    return nameOrType.includes('SUPPLIER') || nameOrType.includes('PAYABLE') || nameOrType.includes('BILL');
+  }
+
+  get effectivePaymentTermResolution(): EffectivePaymentTermResolution {
+    const contactId = this.editForm?.get('contact')?.value || this.invoice?.contactId;
+    const selectedContact = this.contacts.find((c) => c.id === contactId);
+    return resolveEffectivePaymentTerm(
+      this.orgPaymentTerms,
+      selectedContact?.paymentTerms,
+      this.isSelectedTypeSupplier()
+    );
+  }
+
+  get activePaymentTermHint(): string | null {
+    const res = this.effectivePaymentTermResolution;
+    if (!res.term) return null;
+    const kind = this.isSelectedTypeSupplier() ? 'bills' : 'sales';
+    const prefix = res.source === 'CONTACT' ? 'Contact terms' : 'Org default';
+    return `${prefix}: ${formatPaymentTermSummary(res.term, kind)}`;
+  }
+
+  applyPaymentTermsDueDate(): void {
+    if (!this.canEditDueDate) return;
+    const resolution = this.effectivePaymentTermResolution;
+    if (!resolution.term) return;
+    const issueVal = this.editForm.get('date')?.value;
+    if (!issueVal) return;
+    const computedDue = calculateDueDateFromTerm(issueVal, resolution.term);
+    if (computedDue) {
+      this.editForm.get('dueDate')?.setValue(computedDue);
+      this.validateDates();
+      this.cdr.markForCheck();
+    }
+  }
+
+  loadCatalogLineItems(): void {
+    this.lineItemService.getAll().subscribe({
+      next: (res) => {
+        if (res.success && Array.isArray(res.data)) {
+          this.catalogLineItems = res.data.map((item) => ({
+            ...item,
+            quantity: Number(item.quantity) || 1,
+            unitAmount: Number(item.unitAmount) || 0,
+            displayLabel: item.itemCode ? `${item.itemCode} — ${item.name}` : item.name,
+          }));
+          this.ensureSavedSnapshotCatalogOptions();
+          this.cdr.markForCheck();
+        }
+      },
+      error: () => {
+        // Non-blocking fallback
+      },
+    });
+  }
+
+  private ensureSavedSnapshotCatalogOptions(): void {
+    if (!this.invoice?.lineItems) {
+      return;
+    }
+    const additions: CatalogSelectOption[] = [];
+    for (const li of this.invoice.lineItems) {
+      if (
+        li.lineItemId &&
+        !this.catalogLineItems.some((c) => c.id === li.lineItemId) &&
+        !additions.some((a) => a.id === li.lineItemId)
+      ) {
+        const fallbackName = li.itemName || li.description || 'Saved Item';
+        additions.push({
+          id: li.lineItemId,
+          itemCode: li.itemCode || null,
+          name: fallbackName,
+          description: li.description || '',
+          quantity: Number(li.quantity) || 1,
+          unitAmount: Number(li.unitAmount) || 0,
+          accountCode: li.accountCode || '400',
+          displayLabel: li.itemCode ? `${li.itemCode} — ${fallbackName}` : fallbackName,
+        });
+      }
+    }
+    if (additions.length > 0) {
+      this.catalogLineItems = [...this.catalogLineItems, ...additions];
+    }
   }
 
   loadAccounts(): void {
@@ -185,6 +366,7 @@ export class InvoiceDetail implements OnInit {
       dueDate: [new Date(), Validators.required],
       status: ['DRAFT', Validators.required],
       reference: [''],
+      note: ['', Validators.maxLength(2000)],
     });
 
     this.editForm.get('lineAmountType')?.valueChanges.subscribe(() => {
@@ -192,6 +374,9 @@ export class InvoiceDetail implements OnInit {
     });
 
     this.editForm.get('date')?.valueChanges.subscribe((issueDateVal) => {
+      if (!this.canEditDueDate) {
+        return;
+      }
       this.validateDates();
       const dueDateVal = this.editForm.get('dueDate')?.value;
       if (issueDateVal && dueDateVal) {
@@ -288,6 +473,7 @@ export class InvoiceDetail implements OnInit {
               isSupplier: isSupp,
               typeInitials,
               displayName: typeInitials ? `${c.contactName} (${typeInitials})` : c.contactName,
+              paymentTerms: c.paymentTerms || null,
             };
           });
         }
@@ -321,10 +507,24 @@ export class InvoiceDetail implements OnInit {
       dueDate: inv.dueDate ? new Date(inv.dueDate) : new Date(),
       status: inv.status || 'DRAFT',
       reference: inv.reference || '',
+      note: inv.note || '',
     });
 
+    const dueDateCtrl = this.editForm.get('dueDate');
+    if (dueDateCtrl) {
+      if (this.canEditDueDate) {
+        dueDateCtrl.enable({ emitEvent: false });
+      } else {
+        dueDateCtrl.disable({ emitEvent: false });
+      }
+    }
+
     this.editableLineItems = (inv.lineItems || []).map((li: InvoiceLineItemDetail) => ({
-      id: li.lineItemId,
+      id: li.lineItemId || undefined,
+      lineItemId: li.lineItemId || null,
+      itemCode: li.itemCode || null,
+      itemName: li.itemName || li.description || '',
+      isLegacyUnlocked: !li.lineItemId,
       description: li.description || '',
       quantity: Number(li.quantity) || 1,
       unitAmount: Number(li.unitAmount) || 0,
@@ -336,6 +536,8 @@ export class InvoiceDetail implements OnInit {
       total: Number(li.total) || 0,
     }));
 
+    this.ensureSavedSnapshotCatalogOptions();
+
     if (this.editableLineItems.length === 0) {
       this.addLineItem();
     }
@@ -344,7 +546,7 @@ export class InvoiceDetail implements OnInit {
   }
 
   startEditing(): void {
-    if (!this.invoice) return;
+    if (!this.invoice || !this.canEdit) return;
     this.populateFormWithInvoice(this.invoice);
     this.isEditing = true;
   }
@@ -360,6 +562,10 @@ export class InvoiceDetail implements OnInit {
     this.editableLineItems = [
       ...this.editableLineItems,
       {
+        lineItemId: null,
+        itemCode: null,
+        itemName: '',
+        isLegacyUnlocked: false,
         description: '',
         quantity: 1,
         unitAmount: 0,
@@ -372,6 +578,96 @@ export class InvoiceDetail implements OnInit {
       },
     ];
     this.recalculateTotals();
+  }
+
+  isEditingCell(rowIndex: number, column: DetailCellColumn): boolean {
+    return this.activeCell?.rowIndex === rowIndex && this.activeCell?.column === column;
+  }
+
+  activateCell(rowIndex: number, column: DetailCellColumn, event?: Event): void {
+    event?.stopPropagation();
+    this.activeCell = { rowIndex, column };
+    this.cdr.detectChanges();
+    setTimeout(() => {
+      if (column === 'item' || column === 'account') {
+        this.activeSelect?.show(true);
+      } else {
+        const el = this.activeInput?.nativeElement;
+        if (el) {
+          el.focus();
+          el.select();
+        }
+      }
+    }, 0);
+  }
+
+  closeActiveCell(rowIndex?: number, column?: DetailCellColumn): void {
+    if (
+      rowIndex === undefined ||
+      (this.activeCell?.rowIndex === rowIndex && (!column || this.activeCell?.column === column))
+    ) {
+      this.activeCell = null;
+      this.cdr.markForCheck();
+    }
+  }
+
+  getAccountOptionLabel(code: string): string {
+    const found = this.accountOptions.find((a) => a.value === code);
+    return found ? found.label : code || '';
+  }
+
+  goToLineItemSettings(event?: Event): void {
+    if (event) {
+      event.preventDefault();
+      event.stopPropagation();
+    }
+    this.activeCell = null;
+    this.router.navigate(['/main/invoice/line-items']);
+  }
+
+  onCatalogItemSelect(row: EditableLineItem, selectedId: string | null): void {
+    if (!selectedId) {
+      row.lineItemId = null;
+      row.itemCode = null;
+      row.itemName = '';
+      row.isLegacyUnlocked = false;
+      row.description = '';
+      row.quantity = 1;
+      row.unitAmount = 0;
+      this.activeCell = null;
+      this.recalculateTotals();
+      this.cdr.markForCheck();
+      return;
+    }
+
+    const chosen = this.catalogLineItems.find((c) => c.id === selectedId);
+    if (!chosen) {
+      return;
+    }
+
+    row.lineItemId = chosen.id;
+    row.itemCode = chosen.itemCode || null;
+    row.itemName = chosen.name;
+    row.description = chosen.description;
+    row.quantity = Math.max(1, Number(chosen.quantity) || 1);
+    row.unitAmount = Math.max(0, Number(chosen.unitAmount) || 0);
+    if (chosen.accountCode) {
+      if (!this.accountOptions.some((a) => a.value === chosen.accountCode)) {
+        this.accountOptions = [
+          ...this.accountOptions,
+          {
+            label: chosen.accountName
+              ? `${chosen.accountName} (${chosen.accountCode})`
+              : chosen.accountCode,
+            value: chosen.accountCode,
+          },
+        ];
+      }
+      row.accountCode = chosen.accountCode;
+    }
+    this.activeCell = null;
+    this.recalculateTotals();
+    this.cdr.markForCheck();
   }
 
   deleteLineItem(index: number): void {
@@ -441,6 +737,16 @@ export class InvoiceDetail implements OnInit {
       return;
     }
 
+    if (this.editableLineItems.some((item) => !item.lineItemId && !item.isLegacyUnlocked)) {
+      this.messageService.add({
+        severity: 'error',
+        summary: 'Line Item Required',
+        detail: 'Please select a predefined item from the Item dropdown for every invoice row.',
+        life: 3500,
+      });
+      return;
+    }
+
     if (!this.invoiceId || !this.invoice) return;
 
     const formatDate = (d: any): string => {
@@ -458,13 +764,15 @@ export class InvoiceDetail implements OnInit {
       contact: this.editForm.get('contact')?.value || this.invoice.contactId,
       lineAmountType: this.editForm.get('lineAmountType')?.value || 'EXCLUSIVE',
       date: formatDate(this.editForm.get('date')?.value),
-      dueDate: formatDate(this.editForm.get('dueDate')?.value),
+      dueDate: this.canEditDueDate ? formatDate(this.editForm.get('dueDate')?.value) : null,
       status: this.editForm.get('status')?.value || 'DRAFT',
       taxEligible: true,
       reference: this.editForm.get('reference')?.value?.trim() || '',
+      note: this.editForm.get('note')?.value?.trim() || null,
       invoiceNumber: this.invoice.invoiceNumber,
       lineItems: this.editableLineItems.map((item) => ({
-        description: (item.description || 'Invoice Item').trim(),
+        lineItemId: item.lineItemId || null,
+        description: (item.description || item.itemName || 'Invoice Item').trim(),
         quantity: Math.max(1, Number(item.quantity) || 1),
         unitAmount: Number(item.unitAmount) || 0,
         accountCode: item.accountCode || '400',
@@ -508,8 +816,8 @@ export class InvoiceDetail implements OnInit {
 
   // Quick Status Actions
   openChangeStatusDialog(): void {
-    if (!this.invoice) return;
-    this.selectedNewStatus = this.invoice.status;
+    if (!this.invoice || !this.canChangeStatus) return;
+    this.selectedNewStatus = this.allowedNextStatusOptions[0]?.value || '';
     this.showStatusDialog = true;
   }
 
@@ -555,6 +863,7 @@ export class InvoiceDetail implements OnInit {
 
   // Delete Action
   confirmDelete(): void {
+    if (!this.canDelete) return;
     this.showDeleteDialog = true;
   }
 

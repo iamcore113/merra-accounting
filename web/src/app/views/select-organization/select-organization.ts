@@ -6,6 +6,7 @@ import { ProgressSpinnerModule } from 'primeng/progressspinner';
 import { DialogService } from 'primeng/dynamicdialog';
 import { MessageService } from 'primeng/api';
 import { Dialog } from '../../shared/components/dialog/dialog';
+import { NotificationBellComponent } from '../../shared/components/notification-bell/notification-bell';
 import { OrganizationService } from '../../shared/services/organization-service';
 import { UserService } from '../../shared/services/user-service';
 import { AuthService } from '../../shared/services/auth-service';
@@ -24,6 +25,7 @@ import { Config } from '../../shared/models/api_response';
     CommonModule,
     ButtonModule,
     ProgressSpinnerModule,
+    NotificationBellComponent,
   ],
   templateUrl: './select-organization.html',
   styleUrl: './select-organization.scss',

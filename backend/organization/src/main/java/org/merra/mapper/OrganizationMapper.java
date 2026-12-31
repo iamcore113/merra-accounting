@@ -12,6 +12,7 @@ import org.mapstruct.Named;
 import org.merra.dto.CurrentOrganizationResponse;
 import org.merra.dto.NewOrganizationResponse;
 import org.merra.dto.OrganizationDashboardResponse;
+import org.merra.dto.PaymentTermsDto;
 import org.merra.dto.UserOrganizationResponse;
 import org.merra.entities.Organization;
 import org.merra.entities.OrganizationType;
@@ -84,7 +85,8 @@ public interface OrganizationMapper {
 			@Mapping(target = "status", source = "status", qualifiedByName = "mapStatusToString"),
 			@Mapping(target = "createdDate", source = "createdDate"),
 			@Mapping(target = "financialYear", source = "organization", qualifiedByName = "mapFinancialYearResponse"),
-			@Mapping(target = "externalLinks", source = "organization", qualifiedByName = "mapExternalLinksResponse")
+			@Mapping(target = "externalLinks", source = "organization", qualifiedByName = "mapExternalLinksResponse"),
+			@Mapping(target = "paymentTerms", source = "organization", qualifiedByName = "mapPaymentTermsResponse")
 	})
 	CurrentOrganizationResponse toCurrentOrganizationResponse(Organization organization);
 
@@ -156,6 +158,11 @@ public interface OrganizationMapper {
 				.filter(link -> link != null && link.getLinkType() != null && link.getUrl() != null && !link.getUrl().isBlank())
 				.map(link -> new CurrentOrganizationResponse.ExternalLink(link.getLinkType(), link.getUrl()))
 				.toList();
+	}
+
+	@Named("mapPaymentTermsResponse")
+	default PaymentTermsDto mapPaymentTermsResponse(Organization organization) {
+		return PaymentTermsDto.fromEntity(organization.getPaymentTerms());
 	}
 
 	/**

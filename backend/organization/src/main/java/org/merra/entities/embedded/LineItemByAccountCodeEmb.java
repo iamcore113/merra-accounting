@@ -2,12 +2,10 @@ package org.merra.entities.embedded;
 
 import java.util.List;
 
-import org.merra.entities.LineItem;
-
 public class LineItemByAccountCodeEmb {
 	private String accountCode;
 	private int total;
-	private List<LineItem> lineItems;
+	private List<InvoiceLineItemEmb> lineItems;
 
 	public String getAccountCode() {
 		return accountCode;
@@ -17,7 +15,7 @@ public class LineItemByAccountCodeEmb {
 		return total;
 	}
 
-	public List<LineItem> getLineItems() {
+	public List<InvoiceLineItemEmb> getLineItems() {
 		return lineItems;
 	}
 
@@ -29,17 +27,16 @@ public class LineItemByAccountCodeEmb {
 		this.total = total;
 	}
 
-	public void setLineItems(List<LineItem> lineItems) {
+	public void setLineItems(List<InvoiceLineItemEmb> lineItems) {
 		this.lineItems = lineItems;
 	}
 
 	public LineItemByAccountCodeEmb() {
 	}
 
-	public LineItemByAccountCodeEmb(String accountCode, int total, List<LineItem> lineItems) {
+	public LineItemByAccountCodeEmb(String accountCode, int total, List<InvoiceLineItemEmb> lineItems) {
 		this.accountCode = accountCode;
 		this.total = total;
 		this.lineItems = lineItems;
 	}
-
 }

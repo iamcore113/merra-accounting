@@ -1,31 +1,25 @@
 package org.merra.entities;
 
 import java.math.BigDecimal;
-import java.util.ArrayList;
-import java.util.Collections;
-import java.util.List;
-import java.util.Set;
+import java.time.OffsetDateTime;
 import java.util.UUID;
 
-import org.merra.entities.embedded.LineItemByAccountCodeEmb;
-
-import jakarta.persistence.CascadeType;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
+import jakarta.persistence.FetchType;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
+import jakarta.persistence.PrePersist;
+import jakarta.persistence.PreUpdate;
 import jakarta.persistence.Table;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 
 /**
- * the "LineItems" collection holds all the granular detail
- * about what is being bought or sold on that particular invoice.
- * When you create an invoice in Xero, you add multiple "line items"
- * to build up the total amount.
+ * Organization-scoped catalog of predefined line items used when creating or editing invoices.
  */
 @Entity
 @Table(name = "line_item")
@@ -35,126 +29,109 @@ public class LineItem {
 	@GeneratedValue(strategy = GenerationType.UUID)
 	private UUID id;
 
-	// Shouldn't be include at any JSON response -- FOR NOW
-	@ManyToOne(cascade = CascadeType.ALL)
-	@JoinColumn(name = "invoice_id", referencedColumnName = "invoice_id")
-	@NotNull(message = "Invoice cannot be null")
-	private Invoice invoice;
+	@ManyToOne(fetch = FetchType.LAZY)
+	@JoinColumn(name = "organization_id", nullable = false, referencedColumnName = "id")
+	@NotNull(message = "Organization cannot be null")
+	private Organization organization;
 
-	// A clear explanation of the product or service provided.
+	/**
+	 * Optional SKU / short item code (e.g., "WEB-01", "SKU-104") used to quickly identify
+	 * and search a predefined product or service. When provided, it must be unique
+	 * (case-insensitive) within the organization.
+	 */
+	@Column(name = "item_code", length = 50)
+	private String itemCode;
+
+	@Column(name = "name", nullable = false, length = 150)
+	@NotBlank(message = "Item name cannot be blank")
+	private String name;
+
 	@Column(name = "lineitem_description", nullable = false)
 	@NotBlank(message = "Description cannot be blank")
 	private String description;
 
-	// Unique identifier assigned by the application itself to each individual line
-	// item
-	@Column(name = "line_item_id", nullable = false, unique = true)
-	@NotBlank(message = "Line item ID cannot be blank")
-	private String lineItemId;
+	@Column(name = "quantity", nullable = false, precision = 10, scale = 2)
+	@NotNull(message = "Quantity cannot be null")
+	private BigDecimal quantity;
 
-	// How many units of that product or service were provided.
-	@Column(name = "quantity", nullable = false)
-	@NotNull(message = "Quantity cannot be blank")
-	private Double quantity;
+	@Column(name = "unit_amount", nullable = false, precision = 19, scale = 2)
+	@NotNull(message = "Unit amount cannot be null")
+	private BigDecimal unitAmount;
 
-	// The cost of one unit of that product or service.
-	@Column(name = "unit_amount", nullable = false)
-	@NotNull(message = "Unit amount cannot be blank")
-	private Double unitAmount;
-
-	@Column(name = "account_code", nullable = false)
+	@Column(name = "account_code", nullable = false, length = 100)
 	@NotBlank(message = "Account code cannot be blank")
 	private String accountCode;
 
-	// This is automatically calculated
-	// total value for that specific line item -- LineAmount = Quantity * UnitAmount
-	@Column(name = "line_amount", nullable = false)
-	@NotNull(message = "Line amount cannot be blank")
-	private Double lineAmount;
+	@Column(name = "created_at", nullable = false)
+	private OffsetDateTime createdAt;
 
-	@Column(name = "tax_type", nullable = false)
-	@NotBlank(message = "taxType attribute cannot be blank.")
-	private String taxType;
-
-	// auto-calculated
-	@Column(name = "tax_amount", nullable = false, precision = 19, scale = 2)
-	@NotNull(message = "Tax amount cannot be null")
-	private BigDecimal taxAmount;
-
-	@Column(name = "discount_rate")
-	private Integer discountRate;
-
-	@Column(nullable = false, precision = 19, scale = 2)
-	@NotNull(message = "total attribute cannot be null.")
-	private BigDecimal total;
-
-	public static List<LineItemByAccountCodeEmb> getLineItemByAccountCode(Set<LineItem> lineItems) {
-		if (lineItems == null || lineItems.isEmpty()) {
-			return Collections.emptyList();
-		}
-		java.util.Map<String, List<LineItem>> grouped = lineItems.stream()
-				.filter(lt -> lt != null && lt.getAccountCode() != null)
-				.collect(java.util.stream.Collectors.groupingBy(
-						LineItem::getAccountCode,
-						java.util.LinkedHashMap::new,
-						java.util.stream.Collectors.toList()));
-
-		List<LineItemByAccountCodeEmb> response = new ArrayList<>(grouped.size());
-		grouped.forEach((code, items) -> response.add(new LineItemByAccountCodeEmb(code, items.size(), items)));
-		return response;
-	}
+	@Column(name = "updated_at", nullable = false)
+	private OffsetDateTime updatedAt;
 
 	public LineItem() {
 	}
 
-	public LineItem(UUID id, @NotNull(message = "Invoice cannot be null") Invoice invoice,
-			@NotBlank(message = "Description cannot be blank") String description,
-			@NotBlank(message = "Line item ID cannot be blank") String lineItemId,
-			@NotNull(message = "Quantity cannot be blank") Double quantity,
-			@NotNull(message = "Unit amount cannot be blank") Double unitAmount,
-			@NotBlank(message = "Account code cannot be blank") String accountCode,
-			@NotNull(message = "Line amount cannot be blank") Double lineAmount,
-			@NotBlank(message = "taxType attribute cannot be blank.") String taxType,
-			@NotNull(message = "Tax amount cannot be null") BigDecimal taxAmount, Integer discountRate,
-			@NotNull(message = "total attribute cannot be null.") BigDecimal total) {
-		this(invoice, description, lineItemId, quantity, unitAmount, accountCode, lineAmount, taxType, taxAmount,
-				discountRate, total);
-		this.id = id;
-	}
-
-	public LineItem(@NotNull(message = "Invoice cannot be null") Invoice invoice,
-			@NotBlank(message = "Description cannot be blank") String description,
-			@NotBlank(message = "Line item ID cannot be blank") String lineItemId,
-			@NotNull(message = "Quantity cannot be blank") Double quantity,
-			@NotNull(message = "Unit amount cannot be blank") Double unitAmount,
-			@NotBlank(message = "Account code cannot be blank") String accountCode,
-			@NotNull(message = "Line amount cannot be blank") Double lineAmount,
-			@NotBlank(message = "taxType attribute cannot be blank.") String taxType,
-			@NotNull(message = "Tax amount cannot be null") BigDecimal taxAmount, Integer discountRate,
-			@NotNull(message = "total attribute cannot be null.") BigDecimal total) {
-		this.invoice = invoice;
+	public LineItem(
+			Organization organization,
+			String itemCode,
+			String name,
+			String description,
+			BigDecimal quantity,
+			BigDecimal unitAmount,
+			String accountCode) {
+		this.organization = organization;
+		this.itemCode = itemCode;
+		this.name = name;
 		this.description = description;
-		this.lineItemId = lineItemId;
 		this.quantity = quantity;
 		this.unitAmount = unitAmount;
 		this.accountCode = accountCode;
-		this.lineAmount = lineAmount;
-		this.taxType = taxType;
-		this.taxAmount = taxAmount;
-		this.discountRate = discountRate;
-		this.total = total;
+	}
+
+	@PrePersist
+	protected void onCreate() {
+		OffsetDateTime now = OffsetDateTime.now();
+		if (this.createdAt == null) {
+			this.createdAt = now;
+		}
+		this.updatedAt = now;
+	}
+
+	@PreUpdate
+	protected void onUpdate() {
+		this.updatedAt = OffsetDateTime.now();
 	}
 
 	public UUID getId() {
 		return id;
 	}
 
-	public Invoice getInvoice() {
-		return invoice;
+	public void setId(UUID id) {
+		this.id = id;
 	}
 
-	public void setInvoice(Invoice invoice) {
-		this.invoice = invoice;
+	public Organization getOrganization() {
+		return organization;
+	}
+
+	public void setOrganization(Organization organization) {
+		this.organization = organization;
+	}
+
+	public String getItemCode() {
+		return itemCode;
+	}
+
+	public void setItemCode(String itemCode) {
+		this.itemCode = itemCode;
+	}
+
+	public String getName() {
+		return name;
+	}
+
+	public void setName(String name) {
+		this.name = name;
 	}
 
 	public String getDescription() {
@@ -165,27 +142,19 @@ public class LineItem {
 		this.description = description;
 	}
 
-	public String getLineItemId() {
-		return lineItemId;
-	}
-
-	public void setLineItemId(String lineItemId) {
-		this.lineItemId = lineItemId;
-	}
-
-	public Double getQuantity() {
+	public BigDecimal getQuantity() {
 		return quantity;
 	}
 
-	public void setQuantity(Double quantity) {
+	public void setQuantity(BigDecimal quantity) {
 		this.quantity = quantity;
 	}
 
-	public Double getUnitAmount() {
+	public BigDecimal getUnitAmount() {
 		return unitAmount;
 	}
 
-	public void setUnitAmount(Double unitAmount) {
+	public void setUnitAmount(BigDecimal unitAmount) {
 		this.unitAmount = unitAmount;
 	}
 
@@ -197,44 +166,19 @@ public class LineItem {
 		this.accountCode = accountCode;
 	}
 
-	public Double getLineAmount() {
-		return lineAmount;
+	public OffsetDateTime getCreatedAt() {
+		return createdAt;
 	}
 
-	public void setLineAmount(Double lineAmount) {
-		this.lineAmount = lineAmount;
+	public void setCreatedAt(OffsetDateTime createdAt) {
+		this.createdAt = createdAt;
 	}
 
-	public String getTaxType() {
-		return taxType;
+	public OffsetDateTime getUpdatedAt() {
+		return updatedAt;
 	}
 
-	public void setTaxType(String taxType) {
-		this.taxType = taxType;
+	public void setUpdatedAt(OffsetDateTime updatedAt) {
+		this.updatedAt = updatedAt;
 	}
-
-	public BigDecimal getTaxAmount() {
-		return taxAmount;
-	}
-
-	public void setTaxAmount(BigDecimal taxAmount) {
-		this.taxAmount = taxAmount;
-	}
-
-	public Integer getDiscountRate() {
-		return discountRate;
-	}
-
-	public void setDiscountRate(Integer discountRate) {
-		this.discountRate = discountRate;
-	}
-
-	public BigDecimal getTotal() {
-		return total;
-	}
-
-	public void setTotal(BigDecimal total) {
-		this.total = total;
-	}
-
 }

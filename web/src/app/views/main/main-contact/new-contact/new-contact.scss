@@ -122,6 +122,41 @@
         margin: 0.125rem 0 0;
       }
     }
+
+    .section-header-toggle {
+      width: 100%;
+      justify-content: space-between;
+      background: transparent;
+      border: none;
+      padding: 0;
+      cursor: pointer;
+      text-align: left;
+
+      &.is-collapsed {
+        margin-bottom: 0;
+      }
+
+      .section-header-left {
+        display: flex;
+        align-items: center;
+        gap: 0.75rem;
+      }
+
+      .advanced-toggle-icon {
+        font-size: 0.875rem;
+        color: #64748b;
+        transition: transform 0.2s ease, color 0.15s ease;
+
+        &.is-expanded {
+          transform: rotate(90deg);
+          color: var(--p-primary-color, #689D4B);
+        }
+      }
+
+      &:hover .advanced-toggle-icon {
+        color: var(--p-primary-color, #689D4B);
+      }
+    }
   }
 
   .section-divider {
@@ -153,9 +188,23 @@
     grid-template-columns: repeat(2, 1fr);
     gap: 1.25rem;
 
+    .full-span {
+      grid-column: 1 / -1;
+    }
+
     @media (max-width: 640px) {
       grid-template-columns: 1fr;
+
+      .full-span {
+        grid-column: auto;
+      }
     }
+  }
+
+  .email-fields-stack {
+    display: flex;
+    flex-direction: column;
+    gap: 1.25rem;
   }
 
   .form-field-wrapper {
@@ -246,24 +295,24 @@
     }
   }
 
+  .checkbox-item {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+
+    .checkbox-label {
+      font-size: 0.8125rem;
+      color: #334155;
+      cursor: pointer;
+    }
+  }
+
   .checkboxes-wrapper {
     .checkboxes-row {
       display: flex;
       align-items: center;
       gap: 1.5rem;
       height: 34px;
-
-      .checkbox-item {
-        display: flex;
-        align-items: center;
-        gap: 0.5rem;
-
-        .checkbox-label {
-          font-size: 0.8125rem;
-          color: #334155;
-          cursor: pointer;
-        }
-      }
     }
   }
 
@@ -442,5 +491,172 @@
     .contact-card {
       padding: 1.25rem 1rem;
     }
+  }
+}
+
+.new-contact-page.sidebar-mode {
+  max-width: none;
+  margin: 0;
+  padding: 0;
+
+  .contact-terms-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .contact-card {
+    border: none;
+    box-shadow: none;
+    padding: 0;
+    background: transparent;
+  }
+
+  .form-grid-3 {
+    grid-template-columns: repeat(2, 1fr);
+
+    .checkboxes-wrapper,
+    .email-fields-stack {
+      grid-column: 1 / -1;
+    }
+
+    @media (max-width: 599px) {
+      grid-template-columns: 1fr;
+    }
+  }
+
+  .card-footer-actions {
+    position: sticky;
+    bottom: 0;
+    background-color: #ffffff;
+    padding: 1rem 0 0.25rem;
+    margin-top: 1rem;
+    z-index: 1;
+  }
+}
+
+.advanced-payment-terms-block {
+  margin-top: 0.5rem;
+  padding-top: 1rem;
+  border-top: 1px dashed #e2e8f0;
+
+  .advanced-subsection-header {
+    display: flex;
+    align-items: flex-start;
+    gap: 0.55rem;
+    margin-bottom: 0.75rem;
+
+    i {
+      color: var(--p-primary-color, #689D4B);
+      font-size: 0.95rem;
+      margin-top: 0.15rem;
+    }
+
+    .advanced-subsection-title {
+      margin: 0;
+      font-size: 0.875rem;
+      font-weight: 600;
+      color: #0f172a;
+    }
+
+    .advanced-subsection-subtitle {
+      margin: 0.1rem 0 0;
+      font-size: 0.75rem;
+      color: #64748b;
+    }
+  }
+}
+
+.payment-terms-empty-hint {
+  margin: 0;
+  font-size: 0.8125rem;
+  color: #64748b;
+}
+
+.contact-terms-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+  gap: 1rem;
+}
+
+.contact-term-box {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  padding: 0.9rem 1rem;
+  background-color: #f8fafc;
+  border: 1px solid #e2e8f0;
+  border-radius: 6px;
+
+  .term-box-header {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 0.5rem;
+  }
+
+  .term-role-pill {
+    display: inline-block;
+    font-size: 0.72rem;
+    font-weight: 700;
+    padding: 0.12rem 0.45rem;
+    border-radius: 4px;
+    margin-bottom: 0.25rem;
+
+    &.sales {
+      background-color: #dcfce7;
+      color: #15803d;
+    }
+
+    &.bills {
+      background-color: #fef3c7;
+      color: #b45309;
+    }
+  }
+
+  .term-default-note {
+    margin: 0;
+    font-size: 0.75rem;
+    color: #64748b;
+
+    strong {
+      color: #334155;
+    }
+  }
+
+  .term-clear-link {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.2rem;
+    background: #ffffff;
+    border: 1px solid #cbd5e1;
+    border-radius: 4px;
+    padding: 0.18rem 0.45rem;
+    font-size: 0.72rem;
+    font-weight: 600;
+    color: #64748b;
+    cursor: pointer;
+
+    &:hover {
+      color: #dc2626;
+      border-color: #fecaca;
+      background-color: #fef2f2;
+    }
+  }
+
+  .term-inputs-row {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 110px;
+    gap: 0.65rem;
+  }
+
+  .term-preview-line {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    font-size: 0.75rem;
+    color: #166534;
+    background-color: #f0fdf4;
+    border: 1px solid #bbf7d0;
+    border-radius: 4px;
+    padding: 0.35rem 0.55rem;
   }
 }

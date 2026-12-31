@@ -1,5 +1,6 @@
 package org.merra.repositories;
 
+import java.time.LocalDate;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -73,4 +74,22 @@ public interface InvoiceRepository extends JpaRepository<Invoice, UUID> {
 	Optional<Invoice> findByInvoiceIdAndOrganizationId(
 			@Param("invoiceId") UUID invoiceId,
 			@Param("organizationId") UUID organizationId);
+
+	@Query("""
+			SELECT i FROM Invoice i
+			JOIN FETCH i.contact c
+			LEFT JOIN FETCH c.counterParty cp
+			JOIN FETCH i.type t
+			WHERE i.organization.id = :organizationId
+			  AND UPPER(i.status) IN ('AUTHORISED', 'SUBMITTED')
+			  AND (UPPER(t.type) = 'CUSTOMER_INVOICE' OR UPPER(t.type) LIKE '%RECEIVABLE%')
+			  AND c.isCustomer = true
+			  AND UPPER(c.contactStatus) = 'ACTIVE'
+			  AND c.excludeFromInvoiceReminders = false
+			  AND i.dueDate BETWEEN :minDueDate AND :maxDueDate
+			""")
+	List<Invoice> findEligibleCustomerInvoicesForReminder(
+			@Param("organizationId") UUID organizationId,
+			@Param("minDueDate") LocalDate minDueDate,
+			@Param("maxDueDate") LocalDate maxDueDate);
 }

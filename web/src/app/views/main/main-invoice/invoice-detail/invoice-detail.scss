@@ -334,7 +334,45 @@
 .financial-summary-wrap {
   display: flex;
   justify-content: flex-end;
+  align-items: flex-start;
+  gap: 1.5rem;
+  flex-wrap: wrap;
   margin-top: 1.25rem;
+
+  &.has-note {
+    justify-content: space-between;
+  }
+
+  .customer-note-box {
+    flex: 1;
+    min-width: 260px;
+    max-width: 560px;
+    background: #f8fafc;
+    border: 1px solid #e2e8f0;
+    border-radius: 6px;
+    padding: 0.875rem 1.125rem;
+
+    .note-box-title {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.4rem;
+      font-size: 0.75rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: #475569;
+      margin-bottom: 0.45rem;
+    }
+
+    .note-box-content {
+      margin: 0;
+      font-size: 0.875rem;
+      color: #334155;
+      line-height: 1.5;
+      white-space: pre-wrap;
+      word-break: break-word;
+    }
+  }
 
   .totals-box {
     width: 320px;
@@ -436,6 +474,18 @@
       .error-text {
         color: #dc2626;
         font-size: 0.75rem;
+      }
+
+      .note-textarea {
+        font-size: 0.8125rem;
+        resize: vertical;
+        min-height: 76px;
+      }
+
+      .note-char-count {
+        font-size: 0.7rem;
+        color: #94a3b8;
+        text-align: right;
       }
     }
   }
@@ -604,5 +654,122 @@
 
   .dialog-text {
     font-size: 0.875rem;
+  }
+}
+
+.detail-item-cell {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  flex-wrap: wrap;
+
+  .detail-item-code {
+    font-family: monospace;
+    font-size: 0.7rem;
+    font-weight: 700;
+    padding: 0.1rem 0.35rem;
+    border-radius: 3px;
+    background-color: #ecfdf5;
+    color: #047857;
+    border: 1px solid #a7f3d0;
+  }
+}
+
+td.desc-column-cell {
+  max-width: 240px;
+
+  .desc-truncate {
+    display: block;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+}
+
+.inline-cell-trigger {
+  display: flex;
+  align-items: center;
+  min-height: 34px;
+  min-width: 0;
+  width: 100%;
+  max-width: 100%;
+  overflow: hidden;
+  padding: 0.35rem 0.5rem;
+  border: 1px solid transparent;
+  border-radius: 4px;
+  cursor: pointer;
+  transition: background-color 0.15s ease, border-color 0.15s ease;
+
+  &.inline-cell-right {
+    justify-content: flex-end;
+  }
+
+  &:hover,
+  &:focus-visible {
+    background-color: #f8fafc;
+    border-color: #cbd5e1;
+    outline: none;
+  }
+
+  .cell-plain-text {
+    display: block;
+    min-width: 0;
+    width: 100%;
+    font-size: 0.8125rem;
+    color: #0f172a;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+}
+
+.locked-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  margin-left: 0.4rem;
+  padding: 0.06rem 0.4rem;
+  font-size: 0.68rem;
+  font-weight: 600;
+  color: #64748b;
+  background-color: #f1f5f9;
+  border: 1px solid #cbd5e1;
+  border-radius: 9999px;
+
+  i {
+    font-size: 0.62rem;
+  }
+}
+
+.due-date-lock-hint {
+  display: block;
+  margin-top: 0.25rem;
+  font-size: 0.74rem;
+  color: #64748b;
+}
+
+.payment-term-hint-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+  margin-top: 0.25rem;
+  font-size: 0.74rem;
+  color: #475569;
+}
+
+.apply-terms-link {
+  background: none;
+  border: none;
+  padding: 0;
+  color: #689d4b;
+  font-size: 0.74rem;
+  font-weight: 600;
+  cursor: pointer;
+
+  &:hover {
+    text-decoration: underline;
+    color: #4d7c34;
   }
 }

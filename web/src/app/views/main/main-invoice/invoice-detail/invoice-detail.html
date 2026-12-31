@@ -79,31 +79,37 @@
             pTooltip="Open standard A4 document preview">
           </p-button>
 
-          <p-button
-            label="Change Status"
-            icon="pi pi-sync"
-            [outlined]="true"
-            [size]="'small'"
-            (onClick)="openChangeStatusDialog()"
-            pTooltip="Quickly transition invoice status">
-          </p-button>
+          @if (canChangeStatus) {
+            <p-button
+              label="Change Status"
+              icon="pi pi-sync"
+              [outlined]="true"
+              [size]="'small'"
+              (onClick)="openChangeStatusDialog()"
+              pTooltip="Advance invoice status">
+            </p-button>
+          }
 
-          <p-button
-            label="Edit"
-            icon="pi pi-pencil"
-            [size]="'small'"
-            (onClick)="startEditing()"
-            pTooltip="Edit invoice details, dates, and line items">
-          </p-button>
+          @if (canEdit) {
+            <p-button
+              label="Edit"
+              icon="pi pi-pencil"
+              [size]="'small'"
+              (onClick)="startEditing()"
+              pTooltip="Edit invoice details, dates, and line items">
+            </p-button>
+          }
 
-          <p-button
-            icon="pi pi-trash"
-            severity="danger"
-            [text]="true"
-            [size]="'small'"
-            (onClick)="confirmDelete()"
-            pTooltip="Delete invoice">
-          </p-button>
+          @if (canDelete) {
+            <p-button
+              icon="pi pi-trash"
+              severity="danger"
+              [text]="true"
+              [size]="'small'"
+              (onClick)="confirmDelete()"
+              pTooltip="Delete draft invoice">
+            </p-button>
+          }
         } @else {
           <p-button
             label="Cancel"
@@ -149,13 +155,6 @@
             </p-button>
           } @else if (invoice?.status === 'SUBMITTED') {
             <p-button
-              label="Revert to Draft"
-              icon="pi pi-undo"
-              [size]="'small'"
-              [text]="true"
-              (onClick)="applyStatusChange('DRAFT')">
-            </p-button>
-            <p-button
               label="Approve & Authorise"
               icon="pi pi-check-circle"
               [size]="'small'"
@@ -179,23 +178,8 @@
             </p-button>
           } @else if (invoice?.status === 'PAID') {
             <span class="paid-badge"><i class="pi pi-check"></i> Paid in full</span>
-            <p-button
-              label="Void"
-              icon="pi pi-ban"
-              severity="danger"
-              [text]="true"
-              [size]="'small'"
-              (onClick)="applyStatusChange('VOIDED')">
-            </p-button>
           } @else if (invoice?.status === 'VOIDED') {
-            <span class="voided-badge"><i class="pi pi-ban"></i> Voided transaction</span>
-            <p-button
-              label="Reopen as Draft"
-              icon="pi pi-refresh"
-              [text]="true"
-              [size]="'small'"
-              (onClick)="applyStatusChange('DRAFT')">
-            </p-button>
+            <span class="voided-badge"><i class="pi pi-ban"></i> Voided — cancelled &amp; preserved for audit</span>
           }
         </div>
       </div>
@@ -271,6 +255,7 @@
             responsiveLayout="scroll">
             <ng-template #header>
               <tr>
+                <th style="width: 12rem">Item</th>
                 <th>Description</th>
                 <th style="width: 8rem">Account</th>
                 <th class="text-right" style="width: 5rem">Qty</th>
@@ -283,7 +268,22 @@
             </ng-template>
             <ng-template #body let-item>
               <tr>
-                <td class="font-medium">{{ item.description }}</td>
+                <td>
+                  <div class="detail-item-cell">
+                    <span class="font-semibold">{{ item.itemName || item.description }}</span>
+                    @if (item.itemCode) {
+                      <span class="detail-item-code">{{ item.itemCode }}</span>
+                    }
+                  </div>
+                </td>
+                <td
+                  class="font-medium desc-column-cell"
+                  [pTooltip]="item.description"
+                  tooltipPosition="top"
+                  [showDelay]="150"
+                  tooltipStyleClass="desc-hover-popover">
+                  <span class="desc-truncate">{{ item.description }}</span>
+                </td>
                 <td><span class="acc-badge">{{ item.accountCode }}</span></td>
                 <td class="text-right">{{ item.quantity }}</td>
                 <td class="text-right">${{ item.unitAmount | number:'1.2-2' }}</td>
@@ -295,14 +295,22 @@
             </ng-template>
             <ng-template #emptymessage>
               <tr>
-                <td colspan="8" class="text-center p-3 text-secondary">No line items recorded on this invoice.</td>
+                <td colspan="9" class="text-center p-3 text-secondary">No line items recorded on this invoice.</td>
               </tr>
             </ng-template>
           </p-table>
         </div>
 
-        <!-- Financial Summary -->
-        <div class="financial-summary-wrap">
+        <!-- Financial Summary & Customer Note -->
+        <div class="financial-summary-wrap" [class.has-note]="!!invoice?.note">
+          @if (invoice?.note) {
+            <div class="customer-note-box">
+              <div class="note-box-title">
+                <i class="pi pi-comment"></i> Customer Note
+              </div>
+              <p class="note-box-content">{{ invoice?.note }}</p>
+            </div>
+          }
           <div class="totals-box">
             <div class="total-row">
               <span class="t-label">Subtotal:</span>
@@ -450,7 +458,7 @@
             <div class="form-group">
               <label class="form-label">Status <span class="required">*</span></label>
               <p-select
-                [options]="statusOptions"
+                [options]="editableStatusOptions"
                 formControlName="status"
                 optionLabel="label"
                 optionValue="value"
@@ -473,7 +481,12 @@
 
             <!-- Due Date Field -->
             <div class="form-group">
-              <label class="form-label">Due Date <span class="required">*</span></label>
+              <label class="form-label">
+                Due Date <span class="required">*</span>
+                @if (!canEditDueDate) {
+                  <span class="locked-pill"><i class="pi pi-lock"></i> Locked</span>
+                }
+              </label>
               <p-datepicker
                 formControlName="dueDate"
                 [minDate]="minDueDate"
@@ -482,8 +495,19 @@
                 [size]="'small'"
                 styleClass="w-full">
               </p-datepicker>
-              @if (editForm.get('dueDate')?.hasError('dueDateBeforeIssueDate')) {
+              @if (!canEditDueDate) {
+                <small class="due-date-lock-hint">
+                  Due date can only be changed while status is Draft or Submitted.
+                </small>
+              } @else if (editForm.get('dueDate')?.hasError('dueDateBeforeIssueDate')) {
                 <small class="error-text">Due date cannot be earlier than issue date.</small>
+              } @else if (activePaymentTermHint) {
+                <small class="payment-term-hint-row">
+                  <span>{{ activePaymentTermHint }}</span>
+                  <button type="button" class="apply-terms-link" (click)="applyPaymentTermsDueDate()">
+                    Apply default
+                  </button>
+                </small>
               }
             </div>
 
@@ -496,6 +520,19 @@
                 placeholder="e.g. PO-98402"
                 [pSize]="'small'"
                 class="w-full" />
+            </div>
+
+            <!-- Customer Note Field -->
+            <div class="form-group col-span-2">
+              <label class="form-label">Customer Note / Message</label>
+              <textarea
+                pTextarea
+                formControlName="note"
+                rows="3"
+                maxlength="2000"
+                class="w-full note-textarea">
+              </textarea>
+              <small class="note-char-count">{{ (editForm.get('note')?.value?.length || 0) }} / 2000</small>
             </div>
           </div>
 
@@ -519,7 +556,8 @@
               responsiveLayout="scroll">
               <ng-template #header>
                 <tr>
-                  <th style="min-width: 14rem">Description</th>
+                  <th style="min-width: 12rem">Item</th>
+                  <th style="min-width: 13rem">Description</th>
                   <th style="width: 11rem">Account</th>
                   <th style="width: 6rem" class="text-right">Qty</th>
                   <th style="width: 7rem" class="text-right">Unit Price</th>
@@ -532,63 +570,231 @@
               <ng-template #body let-item let-i="rowIndex">
                 <tr>
                   <td>
-                    <input
-                      pInputText
-                      [(ngModel)]="item.description"
-                      [ngModelOptions]="{standalone: true}"
-                      placeholder="Item description"
-                      [pSize]="'small'"
-                      class="w-full" />
+                    @if (isEditingCell(i, 'item')) {
+                      <p-select
+                        #activeSelect
+                        [options]="catalogLineItems"
+                        [(ngModel)]="item.lineItemId"
+                        [ngModelOptions]="{standalone: true}"
+                        (onChange)="onCatalogItemSelect(item, $event.value)"
+                        (onHide)="closeActiveCell(i, 'item')"
+                        optionLabel="displayLabel"
+                        optionValue="id"
+                        [filter]="true"
+                        filterBy="name,itemCode,description"
+                        [showClear]="true"
+                        placeholder="Search item..."
+                        [size]="'small'"
+                        styleClass="w-full"
+                        appendTo="body">
+                        <ng-template pTemplate="item" let-opt>
+                          <div style="display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; width: 100%;">
+                            <span style="font-size: 0.8125rem; font-weight: 500; color: #0f172a; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0;">{{ opt.name }}</span>
+                            @if (opt.itemCode) {
+                              <span style="font-family: monospace; font-size: 0.7rem; font-weight: 700; padding: 0.1rem 0.35rem; border-radius: 3px; background-color: #ecfdf5; color: #047857; border: 1px solid #a7f3d0; flex-shrink: 0;">{{ opt.itemCode }}</span>
+                            }
+                          </div>
+                        </ng-template>
+                        <ng-template #empty>
+                          <div style="display: flex; flex-direction: column; align-items: flex-start; gap: 0.45rem; padding: 0.25rem 0;">
+                            <span style="font-size: 0.8125rem; color: #64748b;">No line items found</span>
+                            <button
+                              type="button"
+                              (mousedown)="goToLineItemSettings($event)"
+                              (click)="goToLineItemSettings($event)"
+                              style="display: inline-flex; align-items: center; gap: 0.4rem; padding: 0.35rem 0.6rem; border: 1px dashed #689D4B; border-radius: 4px; background: #f0fdf4; color: #047857; font-size: 0.8125rem; font-weight: 600; cursor: pointer; width: 100%; justify-content: center;">
+                              <i class="pi pi-plus" style="font-size: 0.75rem;"></i>
+                              <span>Add line item</span>
+                            </button>
+                          </div>
+                        </ng-template>
+                        <ng-template #emptyfilter>
+                          <div style="display: flex; flex-direction: column; align-items: flex-start; gap: 0.45rem; padding: 0.25rem 0;">
+                            <span style="font-size: 0.8125rem; color: #64748b;">No matching line items</span>
+                            <button
+                              type="button"
+                              (mousedown)="goToLineItemSettings($event)"
+                              (click)="goToLineItemSettings($event)"
+                              style="display: inline-flex; align-items: center; gap: 0.4rem; padding: 0.35rem 0.6rem; border: 1px dashed #689D4B; border-radius: 4px; background: #f0fdf4; color: #047857; font-size: 0.8125rem; font-weight: 600; cursor: pointer; width: 100%; justify-content: center;">
+                              <i class="pi pi-plus" style="font-size: 0.75rem;"></i>
+                              <span>Add line item</span>
+                            </button>
+                          </div>
+                        </ng-template>
+                      </p-select>
+                    } @else {
+                      <div
+                        class="inline-cell-trigger"
+                        tabindex="0"
+                        role="button"
+                        (click)="activateCell(i, 'item', $event)"
+                        (keydown.enter)="activateCell(i, 'item', $event)"
+                        (keydown.space)="activateCell(i, 'item', $event)">
+                        @if (item.lineItemId) {
+                          <div class="detail-item-cell">
+                            @if (item.itemCode) {
+                              <span class="detail-item-code">{{ item.itemCode }}</span>
+                            }
+                            <span class="font-medium">{{ item.itemName || item.description }}</span>
+                          </div>
+                        }
+                      </div>
+                    }
+                  </td>
+                  <td class="desc-column-cell">
+                    @if (item.lineItemId || item.isLegacyUnlocked) {
+                      @if (isEditingCell(i, 'description')) {
+                        <input
+                          #activeInput
+                          pInputText
+                          [(ngModel)]="item.description"
+                          [ngModelOptions]="{standalone: true}"
+                          (blur)="closeActiveCell(i, 'description')"
+                          (keydown.enter)="closeActiveCell(i, 'description')"
+                          (keydown.escape)="closeActiveCell(i, 'description')"
+                          placeholder="Item description"
+                          [pSize]="'small'"
+                          class="w-full" />
+                      } @else {
+                        <div
+                          class="inline-cell-trigger"
+                          [pTooltip]="item.description"
+                          tooltipPosition="top"
+                          [showDelay]="150"
+                          tooltipStyleClass="desc-hover-popover"
+                          tabindex="0"
+                          role="button"
+                          (click)="activateCell(i, 'description', $event)"
+                          (keydown.enter)="activateCell(i, 'description', $event)">
+                          <span class="cell-plain-text">{{ item.description }}</span>
+                        </div>
+                      }
+                    }
                   </td>
                   <td>
-                    <p-select
-                      [options]="accountOptions"
-                      [(ngModel)]="item.accountCode"
-                      [ngModelOptions]="{standalone: true}"
-                      optionLabel="label"
-                      optionValue="value"
-                      [size]="'small'"
-                      styleClass="w-full"
-                      appendTo="body">
-                    </p-select>
+                    @if (item.lineItemId || item.isLegacyUnlocked) {
+                      @if (isEditingCell(i, 'account')) {
+                        <p-select
+                          #activeSelect
+                          [options]="accountOptions"
+                          [(ngModel)]="item.accountCode"
+                          [ngModelOptions]="{standalone: true}"
+                          (onChange)="closeActiveCell(i, 'account')"
+                          (onHide)="closeActiveCell(i, 'account')"
+                          optionLabel="label"
+                          optionValue="value"
+                          [size]="'small'"
+                          styleClass="w-full"
+                          appendTo="body">
+                        </p-select>
+                      } @else {
+                        <div
+                          class="inline-cell-trigger"
+                          tabindex="0"
+                          role="button"
+                          (click)="activateCell(i, 'account', $event)"
+                          (keydown.enter)="activateCell(i, 'account', $event)">
+                          <span class="cell-plain-text">{{ getAccountOptionLabel(item.accountCode) }}</span>
+                        </div>
+                      }
+                    }
                   </td>
                   <td>
-                    <input
-                      pInputText
-                      type="number"
-                      min="1"
-                      [(ngModel)]="item.quantity"
-                      [ngModelOptions]="{standalone: true}"
-                      (ngModelChange)="onItemChange(item)"
-                      [pSize]="'small'"
-                      class="w-full text-right" />
+                    @if (item.lineItemId || item.isLegacyUnlocked) {
+                      @if (isEditingCell(i, 'quantity')) {
+                        <input
+                          #activeInput
+                          pInputText
+                          type="number"
+                          min="1"
+                          [(ngModel)]="item.quantity"
+                          [ngModelOptions]="{standalone: true}"
+                          (ngModelChange)="onItemChange(item)"
+                          (blur)="closeActiveCell(i, 'quantity')"
+                          (keydown.enter)="closeActiveCell(i, 'quantity')"
+                          (keydown.escape)="closeActiveCell(i, 'quantity')"
+                          [pSize]="'small'"
+                          class="w-full text-right" />
+                      } @else {
+                        <div
+                          class="inline-cell-trigger inline-cell-right"
+                          tabindex="0"
+                          role="button"
+                          (click)="activateCell(i, 'quantity', $event)"
+                          (keydown.enter)="activateCell(i, 'quantity', $event)">
+                          <span class="cell-plain-text">{{ item.quantity }}</span>
+                        </div>
+                      }
+                    }
                   </td>
                   <td>
-                    <input
-                      pInputText
-                      type="number"
-                      step="0.01"
-                      min="0"
-                      [(ngModel)]="item.unitAmount"
-                      [ngModelOptions]="{standalone: true}"
-                      (ngModelChange)="onItemChange(item)"
-                      [pSize]="'small'"
-                      class="w-full text-right" />
+                    @if (item.lineItemId || item.isLegacyUnlocked) {
+                      @if (isEditingCell(i, 'unitAmount')) {
+                        <input
+                          #activeInput
+                          pInputText
+                          type="number"
+                          step="0.01"
+                          min="0"
+                          [(ngModel)]="item.unitAmount"
+                          [ngModelOptions]="{standalone: true}"
+                          (ngModelChange)="onItemChange(item)"
+                          (blur)="closeActiveCell(i, 'unitAmount')"
+                          (keydown.enter)="closeActiveCell(i, 'unitAmount')"
+                          (keydown.escape)="closeActiveCell(i, 'unitAmount')"
+                          [pSize]="'small'"
+                          class="w-full text-right" />
+                      } @else {
+                        <div
+                          class="inline-cell-trigger inline-cell-right"
+                          tabindex="0"
+                          role="button"
+                          (click)="activateCell(i, 'unitAmount', $event)"
+                          (keydown.enter)="activateCell(i, 'unitAmount', $event)">
+                          <span class="cell-plain-text">{{ item.unitAmount | number:'1.2-2' }}</span>
+                        </div>
+                      }
+                    }
                   </td>
                   <td>
-                    <input
-                      pInputText
-                      type="number"
-                      min="0"
-                      max="100"
-                      [(ngModel)]="item.discountRate"
-                      [ngModelOptions]="{standalone: true}"
-                      (ngModelChange)="onItemChange(item)"
-                      [pSize]="'small'"
-                      class="w-full text-right" />
+                    @if (item.lineItemId || item.isLegacyUnlocked) {
+                      @if (isEditingCell(i, 'discountRate')) {
+                        <input
+                          #activeInput
+                          pInputText
+                          type="number"
+                          min="0"
+                          max="100"
+                          [(ngModel)]="item.discountRate"
+                          [ngModelOptions]="{standalone: true}"
+                          (ngModelChange)="onItemChange(item)"
+                          (blur)="closeActiveCell(i, 'discountRate')"
+                          (keydown.enter)="closeActiveCell(i, 'discountRate')"
+                          (keydown.escape)="closeActiveCell(i, 'discountRate')"
+                          [pSize]="'small'"
+                          class="w-full text-right" />
+                      } @else {
+                        <div
+                          class="inline-cell-trigger inline-cell-right"
+                          tabindex="0"
+                          role="button"
+                          (click)="activateCell(i, 'discountRate', $event)"
+                          (keydown.enter)="activateCell(i, 'discountRate', $event)">
+                          <span class="cell-plain-text">{{ item.discountRate || 0 }}</span>
+                        </div>
+                      }
+                    }
                   </td>
-                  <td class="text-right text-secondary">${{ item.taxAmount | number:'1.2-2' }}</td>
-                  <td class="text-right font-semibold">${{ item.total | number:'1.2-2' }}</td>
+                  <td class="text-right text-secondary">
+                    @if (item.lineItemId || item.isLegacyUnlocked) {
+                      ${{ item.taxAmount | number:'1.2-2' }}
+                    }
+                  </td>
+                  <td class="text-right font-semibold">
+                    @if (item.lineItemId || item.isLegacyUnlocked) {
+                      ${{ item.total | number:'1.2-2' }}
+                    }
+                  </td>
                   <td class="text-center">
                     <p-button
                       icon="pi pi-trash"
@@ -697,7 +903,7 @@
     <div class="status-dialog-body py-2">
       <label class="form-label mb-2 block">Select New Status</label>
       <p-select
-        [options]="statusOptions"
+        [options]="allowedNextStatusOptions"
         [(ngModel)]="selectedNewStatus"
         optionLabel="label"
         optionValue="value"

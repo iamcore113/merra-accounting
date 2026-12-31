@@ -3,6 +3,7 @@ package org.merra.dto;
 import com.fasterxml.jackson.annotation.JsonCreator;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.fasterxml.jackson.annotation.JsonProperty;
+import jakarta.validation.constraints.Email;
 
 @JsonIgnoreProperties(ignoreUnknown = true)
 public record UpdateContactRequest(
@@ -10,6 +11,7 @@ public record UpdateContactRequest(
         String firstName,
         String lastName,
         String emailAddress,
+        @Email(message = "CC email address must be valid") String ccEmail,
         String accountNumber,
         Boolean isSupplier,
         Boolean isCustomer,
@@ -17,7 +19,28 @@ public record UpdateContactRequest(
         String companyNumber,
         String contactStatus,
         Boolean isTenant,
-        String counterpartyKey) {
+        String counterpartyKey,
+        Boolean excludeFromInvoiceReminders,
+        PaymentTermsDto paymentTerms) {
+
+    public UpdateContactRequest(
+            String name,
+            String firstName,
+            String lastName,
+            String emailAddress,
+            String ccEmail,
+            String accountNumber,
+            Boolean isSupplier,
+            Boolean isCustomer,
+            String taxNumber,
+            String companyNumber,
+            String contactStatus,
+            Boolean isTenant,
+            String counterpartyKey,
+            Boolean excludeFromInvoiceReminders) {
+        this(name, firstName, lastName, emailAddress, ccEmail, accountNumber, isSupplier, isCustomer,
+                taxNumber, companyNumber, contactStatus, isTenant, counterpartyKey, excludeFromInvoiceReminders, null);
+    }
 
     @JsonCreator(mode = JsonCreator.Mode.PROPERTIES)
     public UpdateContactRequest(
@@ -25,6 +48,7 @@ public record UpdateContactRequest(
             @JsonProperty("firstName") String firstName,
             @JsonProperty("lastName") String lastName,
             @JsonProperty("emailAddress") String emailAddress,
+            @JsonProperty("ccEmail") String ccEmail,
             @JsonProperty("accountNumber") String accountNumber,
             @JsonProperty("isSupplier") Boolean isSupplier,
             @JsonProperty("isCustomer") Boolean isCustomer,
@@ -32,11 +56,14 @@ public record UpdateContactRequest(
             @JsonProperty("companyNumber") String companyNumber,
             @JsonProperty("contactStatus") String contactStatus,
             @JsonProperty("isTenant") Boolean isTenant,
-            @JsonProperty("counterpartyKey") String counterpartyKey) {
+            @JsonProperty("counterpartyKey") String counterpartyKey,
+            @JsonProperty("excludeFromInvoiceReminders") Boolean excludeFromInvoiceReminders,
+            @JsonProperty("paymentTerms") PaymentTermsDto paymentTerms) {
         this.name = (name != null && !name.isBlank()) ? name.trim() : null;
         this.firstName = (firstName != null && !firstName.isBlank()) ? firstName.trim() : null;
         this.lastName = (lastName != null && !lastName.isBlank()) ? lastName.trim() : null;
         this.emailAddress = (emailAddress != null && !emailAddress.isBlank()) ? emailAddress.trim() : null;
+        this.ccEmail = (ccEmail != null && !ccEmail.isBlank()) ? ccEmail.trim() : null;
         this.accountNumber = (accountNumber != null && !accountNumber.isBlank()) ? accountNumber.trim() : null;
         this.isSupplier = isSupplier != null ? isSupplier : Boolean.FALSE;
         this.isCustomer = isCustomer != null ? isCustomer : Boolean.FALSE;
@@ -45,5 +72,7 @@ public record UpdateContactRequest(
         this.contactStatus = (contactStatus != null && !contactStatus.isBlank()) ? contactStatus.trim() : "ACTIVE";
         this.isTenant = isTenant != null ? isTenant : Boolean.FALSE;
         this.counterpartyKey = (counterpartyKey != null && !counterpartyKey.isBlank()) ? counterpartyKey.trim() : null;
+        this.excludeFromInvoiceReminders = excludeFromInvoiceReminders;
+        this.paymentTerms = paymentTerms;
     }
 }

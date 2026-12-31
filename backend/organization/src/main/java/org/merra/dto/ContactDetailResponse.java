@@ -9,6 +9,7 @@ public record ContactDetailResponse(
         String firstName,
         String lastName,
         String emailAddress,
+        String ccEmail,
         String accountNumber,
         Boolean isSupplier,
         Boolean isCustomer,
@@ -19,6 +20,8 @@ public record ContactDetailResponse(
         UUID counterPartyId,
         String counterPartyName,
         String counterpartyKey,
+        Boolean excludeFromInvoiceReminders,
+        PaymentTermsDto paymentTerms,
         LocalDateTime createdAt,
         LocalDateTime updatedAt
 ) {
@@ -26,6 +29,7 @@ public record ContactDetailResponse(
         isSupplier = Boolean.TRUE.equals(isSupplier);
         isCustomer = Boolean.TRUE.equals(isCustomer);
         isTenant = Boolean.TRUE.equals(isTenant);
+        excludeFromInvoiceReminders = Boolean.TRUE.equals(excludeFromInvoiceReminders);
         contactStatus = (contactStatus != null && !contactStatus.isBlank()) ? contactStatus : "ACTIVE";
     }
 }

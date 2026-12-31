@@ -16,9 +16,12 @@ import { DialogService } from 'primeng/dynamicdialog';
 import { MessageService } from 'primeng/api';
 
 import { Dialog, DialogData } from '../../../../shared/components/dialog/dialog';
+import { PaymentTermsReminder } from '../../../../shared/components/payment-terms-reminder/payment-terms-reminder';
 import { OrganizationService } from '../../../../shared/services/organization-service';
 import { NetworkKeyService } from '../../../../shared/services/network-key-service';
 import { InvitationService } from '../../../../shared/services/invitation-service';
+import { InvoiceReminderService } from '../../../../shared/services/invoice-reminder-service';
+import { UserService } from '../../../../shared/services/user-service';
 import { UtilityService } from '../../../../shared/services/utility-service';
 import { LocalStorageService } from '../../../../shared/services/local-storage-service';
 import {
@@ -30,13 +33,27 @@ import {
   CurrentOrganizationResponseContact,
   CurrentOrganizationResponseFinancialYear,
   CurrentOrganizationResponseContactAddress,
-  CurrentOrganizationResponseExternalLink
+  CurrentOrganizationResponseExternalLink,
+  PaymentTermRule,
+  PaymentTerms,
+  PaymentTermTypes,
+  PrincipalDetailsResponse
 } from '../../../../shared/models/organization';
+import {
+  PAYMENT_TERM_TYPE_OPTIONS,
+  calculateDueDateFromTerm,
+  formatPaymentTermSummary,
+  formatPreviewDate,
+  getDayBoundsForType,
+  getPaymentTermTypeOption,
+  validatePaymentTermRule
+} from '../../../../shared/utils/payment-terms.util';
 import { NetworkKeyResponse } from '../../../../shared/models/network-key';
 import { InvitationResponse, ORGANIZATION_INVITATION_ROLES } from '../../../../shared/models/invitation';
+import { InvoiceReminderContactResponse, InvoiceReminderSettingsResponse } from '../../../../shared/models/invoice-reminders';
 import { Config } from '../../../../shared/models/api_response';
 
-export type SettingsCategory = 'details' | 'finances' | 'connected-sites' | 'network-keys';
+export type SettingsCategory = 'details' | 'finances' | 'connected-sites' | 'network-keys' | 'invoice-reminders';
 export type ExternalPlatformType = 'FACEBOOK' | 'X' | 'INSTAGRAM' | 'LINKEDIN';
 
 export interface ExternalLinkItem {
@@ -72,7 +89,8 @@ export interface SocialPlatformOption {
     FormsModule,
     ReactiveFormsModule,
     DatePipe,
-    TitleCasePipe
+    TitleCasePipe,
+    PaymentTermsReminder
   ],
   templateUrl: './organization-settings.html',
   styleUrl: './organization-settings.scss',
@@ -82,6 +100,8 @@ export class OrganizationSettings implements OnInit {
   public organizationService = inject(OrganizationService);
   private readonly networkKeyService = inject(NetworkKeyService);
   private readonly invitationService = inject(InvitationService);
+  private readonly invoiceReminderService = inject(InvoiceReminderService);
+  private readonly userService = inject(UserService);
   private readonly utilityService = inject(UtilityService);
   private readonly localStorage = inject(LocalStorageService);
   private readonly router = inject(Router);
@@ -170,23 +190,16 @@ export class OrganizationSettings implements OnInit {
 
   isOrganizationActive = true;
 
-  // Payment Terms state
-  paymentTermPresets = [
-    { label: 'Due on Receipt', value: 'DUE_ON_RECEIPT', days: 0, type: 'DAYSAFTERBILLDATE' },
-    { label: 'Net 15 (15 days after invoice)', value: 'NET_15', days: 15, type: 'DAYSAFTERBILLDATE' },
-    { label: 'Net 30 (30 days after invoice)', value: 'NET_30', days: 30, type: 'DAYSAFTERBILLDATE' },
-    { label: 'Net 60 (60 days after invoice)', value: 'NET_60', days: 60, type: 'DAYSAFTERBILLDATE' },
-    { label: 'End of Current Month', value: 'CURRENT_MONTH', days: 0, type: 'OFCURRENTMONTH' },
-    { label: 'End of Following Month', value: 'FOLLOWING_MONTH', days: 0, type: 'OFFOLLOWINGMONTH' },
-    { label: 'Custom Days', value: 'CUSTOM', days: 30, type: 'DAYSAFTERBILLDATE' }
-  ];
-  selectedPaymentTermPreset = 'NET_30';
-  paymentTermDays = 30;
-  paymentTermType = 'DAYSAFTERBILLDATE';
-  paymentInstructions = 'Payment is due within agreed terms. Thank you for your business.';
-  private originalPaymentTermPreset = 'NET_30';
-  private originalPaymentTermDays = 30;
-  private originalPaymentInstructions = 'Payment is due within agreed terms. Thank you for your business.';
+  // Payment Terms state (Bills & Sales)
+  readonly paymentTermTypeOptions = PAYMENT_TERM_TYPE_OPTIONS;
+  billsTermType: PaymentTermTypes | null = null;
+  billsTermDay: number | null = null;
+  salesTermType: PaymentTermTypes | null = null;
+  salesTermDay: number | null = null;
+  private originalBillsTermType: PaymentTermTypes | null = null;
+  private originalBillsTermDay: number | null = null;
+  private originalSalesTermType: PaymentTermTypes | null = null;
+  private originalSalesTermDay: number | null = null;
 
   // External Links state (strictly Facebook, X (Twitter), Instagram, and LinkedIn)
   readonly externalLinkPlatforms: SocialPlatformOption[] = [
@@ -281,16 +294,31 @@ export class OrganizationSettings implements OnInit {
 
   private monthAbbreviations = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
+  // Invoice Reminders state (accessible strictly to ADMINISTRATOR and STANDARD)
+  currentUserOrgRole: string | null = null;
+  canManageInvoiceReminders = false;
+  isCheckingReminderPermission = true;
+  isLoadingInvoiceReminders = false;
+  isSavingInvoiceReminders = false;
+  isLoadingReminderContacts = false;
+  togglingContactIds: Record<string, boolean> = {};
+  invoiceRemindersEnabled = true;
+  invoiceReminderDaysBefore = 3;
+  private originalInvoiceRemindersEnabled = true;
+  private originalInvoiceReminderDaysBefore = 3;
+  reminderCustomerContacts: InvoiceReminderContactResponse[] = [];
+  reminderContactSearch = '';
+
   ngOnInit(): void {
     // Check query params for active category
     const cat = (this.route.snapshot.queryParams['category'] || this.route.snapshot.queryParams['tab']) as SettingsCategory;
-    if (cat && ['details', 'finances', 'connected-sites', 'network-keys'].includes(cat)) {
+    if (cat && ['details', 'finances', 'connected-sites', 'network-keys', 'invoice-reminders'].includes(cat)) {
       this.activeCategory.set(cat);
     }
 
     this.route.queryParams.subscribe((params) => {
       const qCat = (params['category'] || params['tab']) as SettingsCategory;
-      if (qCat && ['details', 'finances', 'connected-sites', 'network-keys'].includes(qCat)) {
+      if (qCat && ['details', 'finances', 'connected-sites', 'network-keys', 'invoice-reminders'].includes(qCat)) {
         this.activeCategory.set(qCat);
       }
     });
@@ -335,7 +363,9 @@ export class OrganizationSettings implements OnInit {
 
           this.addresses = [...(this.currentOrganization.address?.addresses || [])];
           this.syncExternalLinksFromResponse(this.currentOrganization.externalLinks || []);
+          this.syncPaymentTermsFromResponse(this.currentOrganization.paymentTerms);
           this.isOrganizationActive = this.currentOrganization.status === 'ACTIVE_ACCOUNT';
+          this.loadCurrentUserRoleAndReminders(this.currentOrganization.organizationId);
 
           this.organizationForm.patchValue({
             organizationId: this.currentOrganization.organizationId,
@@ -485,10 +515,141 @@ export class OrganizationSettings implements OnInit {
 
   hasPaymentTermsChanged(): boolean {
     return (
-      this.selectedPaymentTermPreset !== this.originalPaymentTermPreset ||
-      this.paymentTermDays !== this.originalPaymentTermDays ||
-      this.paymentInstructions !== this.originalPaymentInstructions
+      this.billsTermType !== this.originalBillsTermType ||
+      this.normalizeNullableNumber(this.billsTermDay) !== this.originalBillsTermDay ||
+      this.salesTermType !== this.originalSalesTermType ||
+      this.normalizeNullableNumber(this.salesTermDay) !== this.originalSalesTermDay
     );
+  }
+
+  private normalizeNullableNumber(value: number | string | null | undefined): number | null {
+    if (value === null || value === undefined || String(value).trim() === '') {
+      return null;
+    }
+    const parsed = Number(value);
+    return Number.isNaN(parsed) ? null : parsed;
+  }
+
+  private syncPaymentTermsFromResponse(terms?: PaymentTerms | null): void {
+    this.billsTermType = terms?.bills?.type ?? null;
+    this.billsTermDay = terms?.bills?.day ?? null;
+    this.salesTermType = terms?.sales?.type ?? null;
+    this.salesTermDay = terms?.sales?.day ?? null;
+
+    this.originalBillsTermType = this.billsTermType;
+    this.originalBillsTermDay = this.billsTermDay;
+    this.originalSalesTermType = this.salesTermType;
+    this.originalSalesTermDay = this.salesTermDay;
+  }
+
+  get billsDayBounds(): { min: number; max: number } {
+    return getDayBoundsForType(this.billsTermType);
+  }
+
+  get salesDayBounds(): { min: number; max: number } {
+    return getDayBoundsForType(this.salesTermType);
+  }
+
+  get billsDayLabel(): string {
+    return getPaymentTermTypeOption(this.billsTermType)?.dayLabel || 'Day / Days';
+  }
+
+  get salesDayLabel(): string {
+    return getPaymentTermTypeOption(this.salesTermType)?.dayLabel || 'Day / Days';
+  }
+
+  get billsDayPlaceholder(): string {
+    return getPaymentTermTypeOption(this.billsTermType)?.dayPlaceholder || 'e.g. 14';
+  }
+
+  get salesDayPlaceholder(): string {
+    return getPaymentTermTypeOption(this.salesTermType)?.dayPlaceholder || 'e.g. 20';
+  }
+
+  get billsPaymentTermError(): string | null {
+    return validatePaymentTermRule(this.billsTermDay, this.billsTermType, 'Bills');
+  }
+
+  get salesPaymentTermError(): string | null {
+    return validatePaymentTermRule(this.salesTermDay, this.salesTermType, 'Sales');
+  }
+
+  get isPaymentTermsValid(): boolean {
+    return !this.billsPaymentTermError && !this.salesPaymentTermError;
+  }
+
+  private buildPaymentTermRule(day: number | null, type: PaymentTermTypes | null): PaymentTermRule | null {
+    const normalizedDay = this.normalizeNullableNumber(day);
+    if (!type || normalizedDay === null) {
+      return null;
+    }
+    return { day: Math.trunc(normalizedDay), type };
+  }
+
+  get billsTermSummary(): string {
+    const rule = this.buildPaymentTermRule(this.billsTermDay, this.billsTermType);
+    return formatPaymentTermSummary(rule, 'bills');
+  }
+
+  get salesTermSummary(): string {
+    const rule = this.buildPaymentTermRule(this.salesTermDay, this.salesTermType);
+    return formatPaymentTermSummary(rule, 'sales');
+  }
+
+  get billsExampleDueDate(): string {
+    if (this.billsPaymentTermError) return '—';
+    const rule = this.buildPaymentTermRule(this.billsTermDay, this.billsTermType);
+    return formatPreviewDate(calculateDueDateFromTerm(new Date(), rule));
+  }
+
+  get salesExampleDueDate(): string {
+    if (this.salesPaymentTermError) return '—';
+    const rule = this.buildPaymentTermRule(this.salesTermDay, this.salesTermType);
+    return formatPreviewDate(calculateDueDateFromTerm(new Date(), rule));
+  }
+
+  get todayPreviewDate(): string {
+    return formatPreviewDate(new Date());
+  }
+
+  onBillsTermTypeChange(nextType: PaymentTermTypes | null): void {
+    this.billsTermType = nextType;
+    if (!nextType) {
+      this.billsTermDay = null;
+      return;
+    }
+    const bounds = getDayBoundsForType(nextType);
+    const current = this.normalizeNullableNumber(this.billsTermDay);
+    if (current === null) {
+      this.billsTermDay = bounds.min === 1 ? 15 : 30;
+    } else if (current < bounds.min || current > bounds.max) {
+      this.billsTermDay = Math.min(Math.max(current, bounds.min), bounds.max);
+    }
+  }
+
+  onSalesTermTypeChange(nextType: PaymentTermTypes | null): void {
+    this.salesTermType = nextType;
+    if (!nextType) {
+      this.salesTermDay = null;
+      return;
+    }
+    const bounds = getDayBoundsForType(nextType);
+    const current = this.normalizeNullableNumber(this.salesTermDay);
+    if (current === null) {
+      this.salesTermDay = bounds.min === 1 ? 20 : 30;
+    } else if (current < bounds.min || current > bounds.max) {
+      this.salesTermDay = Math.min(Math.max(current, bounds.min), bounds.max);
+    }
+  }
+
+  clearBillsPaymentTerm(): void {
+    this.billsTermType = null;
+    this.billsTermDay = null;
+  }
+
+  clearSalesPaymentTerm(): void {
+    this.salesTermType = null;
+    this.salesTermDay = null;
   }
 
   getOrganizationTypeName(): string {
@@ -1024,39 +1185,47 @@ export class OrganizationSettings implements OnInit {
     });
   }
 
-  onPaymentTermPresetChange(presetValue: string): void {
-    const found = this.paymentTermPresets.find((p) => p.value === presetValue);
-    if (found) {
-      this.paymentTermDays = found.days;
-      this.paymentTermType = found.type;
-    }
-  }
-
   updatePaymentTerms(): void {
+    if (!this.currentOrganization || !this.isPaymentTermsValid) {
+      return;
+    }
+
+    const payload: PaymentTerms = {
+      bills: this.buildPaymentTermRule(this.billsTermDay, this.billsTermType),
+      sales: this.buildPaymentTermRule(this.salesTermDay, this.salesTermType)
+    };
+
     this.isUpdatingPaymentTerms.set(true);
-    setTimeout(() => {
-      this.originalPaymentTermPreset = this.selectedPaymentTermPreset;
-      this.originalPaymentTermDays = this.paymentTermDays;
-      this.originalPaymentInstructions = this.paymentInstructions;
-      try {
-        this.localStorage.setItem('org_payment_terms', JSON.stringify({
-          preset: this.selectedPaymentTermPreset,
-          days: this.paymentTermDays,
-          type: this.paymentTermType,
-          instructions: this.paymentInstructions
-        }));
-      } catch {
-        // Ignore
+    this.organizationService.updatePaymentTerms(payload).subscribe({
+      next: (res: Config) => {
+        if (res.success && 'data' in res) {
+          const saved = res.data as PaymentTerms;
+          this.currentOrganization = {
+            ...this.currentOrganization!,
+            paymentTerms: saved
+          };
+          this.syncPaymentTermsFromResponse(saved);
+          this.messageService.add({
+            severity: 'success',
+            summary: 'Payment Terms Saved',
+            detail: 'Default Bills and Sales payment terms updated successfully.',
+            life: 3000
+          });
+        }
+        this.isUpdatingPaymentTerms.set(false);
+        this.cdr.markForCheck();
+      },
+      error: (err) => {
+        this.messageService.add({
+          severity: 'error',
+          summary: 'Update Failed',
+          detail: err.error?.message || 'Failed to update default payment terms',
+          life: 4000
+        });
+        this.isUpdatingPaymentTerms.set(false);
+        this.cdr.markForCheck();
       }
-      this.isUpdatingPaymentTerms.set(false);
-      this.messageService.add({
-        severity: 'success',
-        summary: 'Payment Terms Saved',
-        detail: 'Default payment terms and invoice instructions updated',
-        life: 3000
-      });
-      this.cdr.markForCheck();
-    }, 400);
+    });
   }
 
   // --- Category 3: Connected sites ---
@@ -1595,5 +1764,297 @@ export class OrganizationSettings implements OnInit {
 
   backToProfile(): void {
     this.router.navigate(['/main/organization']);
+  }
+
+  private static readonly REMINDER_ALLOWED_ROLES = new Set([
+    'ADMINISTRATOR',
+    'CREATOR',
+    'ADVISOR',
+    'STANDARD',
+  ]);
+
+  private isAllowedReminderRole(rawRole?: string | null): boolean {
+    const normalized = (rawRole || '').trim().toUpperCase().replace(/^ROLE_/, '');
+    return OrganizationSettings.REMINDER_ALLOWED_ROLES.has(normalized);
+  }
+
+  private loadCurrentUserRoleAndReminders(organizationId: string): void {
+    this.isCheckingReminderPermission = true;
+    this.userService.getAuthenticatedUserDetails().subscribe({
+      next: (res: Config) => {
+        this.isCheckingReminderPermission = false;
+        if (res.success && 'data' in res && res.data) {
+          const details = res.data as PrincipalDetailsResponse;
+          const match = details.organizationAffiliation?.organizations?.find(
+            (org) => org.organizationId === organizationId
+          );
+          const normalized = (match?.role || '').trim().toUpperCase().replace(/^ROLE_/, '');
+          this.currentUserOrgRole = normalized || null;
+          this.canManageInvoiceReminders = this.isAllowedReminderRole(normalized);
+          if (this.canManageInvoiceReminders) {
+            this.loadInvoiceReminderSettings();
+            this.loadReminderCustomerContacts();
+          }
+        } else {
+          this.canManageInvoiceReminders = false;
+        }
+        this.cdr.markForCheck();
+      },
+      error: () => {
+        this.isCheckingReminderPermission = false;
+        this.canManageInvoiceReminders = false;
+        this.cdr.markForCheck();
+      }
+    });
+  }
+
+  loadInvoiceReminderSettings(): void {
+    if (!this.canManageInvoiceReminders) {
+      return;
+    }
+    this.isLoadingInvoiceReminders = true;
+    this.invoiceReminderService.getSettings().subscribe({
+      next: (res: Config) => {
+        this.isLoadingInvoiceReminders = false;
+        if (res.success && 'data' in res && res.data) {
+          const settings = res.data as InvoiceReminderSettingsResponse;
+          this.invoiceRemindersEnabled = !!settings.enabled;
+          this.invoiceReminderDaysBefore = settings.daysBeforeDue ?? 3;
+          this.originalInvoiceRemindersEnabled = this.invoiceRemindersEnabled;
+          this.originalInvoiceReminderDaysBefore = this.invoiceReminderDaysBefore;
+        }
+        this.cdr.markForCheck();
+      },
+      error: (err) => {
+        this.isLoadingInvoiceReminders = false;
+        if (err?.status === 403) {
+          this.canManageInvoiceReminders = false;
+        }
+        this.cdr.markForCheck();
+      }
+    });
+  }
+
+  loadReminderCustomerContacts(): void {
+    if (!this.canManageInvoiceReminders) {
+      return;
+    }
+    this.isLoadingReminderContacts = true;
+    this.invoiceReminderService.getCustomerContacts().subscribe({
+      next: (res: Config) => {
+        this.isLoadingReminderContacts = false;
+        if (res.success && 'data' in res && Array.isArray(res.data)) {
+          this.reminderCustomerContacts = res.data as InvoiceReminderContactResponse[];
+        } else {
+          this.reminderCustomerContacts = [];
+        }
+        this.cdr.markForCheck();
+      },
+      error: (err) => {
+        this.isLoadingReminderContacts = false;
+        this.reminderCustomerContacts = [];
+        if (err?.status === 403) {
+          this.canManageInvoiceReminders = false;
+        }
+        this.cdr.markForCheck();
+      }
+    });
+  }
+
+  hasInvoiceReminderSettingsChanged(): boolean {
+    return (
+      this.invoiceRemindersEnabled !== this.originalInvoiceRemindersEnabled ||
+      Number(this.invoiceReminderDaysBefore) !== Number(this.originalInvoiceReminderDaysBefore)
+    );
+  }
+
+  onInvoiceRemindersToggleClick(event?: Event): void {
+    event?.preventDefault();
+    event?.stopPropagation();
+
+    if (!this.canManageInvoiceReminders || this.isSavingInvoiceReminders) {
+      return;
+    }
+
+    if (this.invoiceRemindersEnabled) {
+      this.confirmDisableInvoiceReminders(false);
+    } else {
+      this.invoiceRemindersEnabled = true;
+      this.cdr.markForCheck();
+      this.saveInvoiceReminderSettings();
+    }
+  }
+
+  confirmDisableInvoiceReminders(checked: boolean): void {
+    if (!this.canManageInvoiceReminders || this.isSavingInvoiceReminders) {
+      this.invoiceRemindersEnabled = this.originalInvoiceRemindersEnabled;
+      this.cdr.markForCheck();
+      return;
+    }
+
+    if (checked) {
+      this.invoiceRemindersEnabled = true;
+      this.cdr.markForCheck();
+      return;
+    }
+
+    // Keep state firmly enabled while the confirmation dialog is open
+    this.invoiceRemindersEnabled = true;
+    this.cdr.markForCheck();
+
+    const days = Number(this.invoiceReminderDaysBefore ?? 3);
+    const scheduleLabel =
+      days === 0
+        ? 'on the invoice due date'
+        : `${days} ${days === 1 ? 'day' : 'days'} before the invoice due date`;
+
+    const data: DialogData = {
+      subtitle: 'Automated Billing Reminders',
+      title: 'Turn Off Invoice Reminders?',
+      messages: [
+        'Turning off invoice reminders will <strong>stop all automated due-date reminder emails and Merra in-app notifications</strong> for your organization\'s outstanding customer invoices.',
+        'Customers with unpaid authorised or submitted invoices will no longer be reminded automatically before their due date unless you follow up manually.'
+      ],
+      highlights: [
+        `Your configured reminder schedule (${scheduleLabel}) and individual customer contact exclusions will remain saved.`,
+        'You can re-enable automated invoice reminders at any time from Organization Settings.'
+      ],
+      footnote: this.originalInvoiceRemindersEnabled
+        ? 'Proceeding will immediately turn off automated invoice reminders for your organization.'
+        : 'Click "Save Reminder Settings" whenever you want to update your organization\'s reminder preferences.',
+      icon: 'warning',
+      isHtml: true,
+      confirmLabel: 'Turn Off Reminders',
+      cancelLabel: 'Keep Enabled',
+      confirmColor: 'warn'
+    };
+
+    const ref = this.dialogService.open(Dialog, {
+      data,
+      header: 'Turn Off Invoice Reminders?',
+      width: '480px',
+      modal: true,
+      dismissableMask: true
+    });
+
+    ref?.onClose.subscribe((confirmed: boolean) => {
+      if (confirmed === true && this.canManageInvoiceReminders) {
+        this.invoiceRemindersEnabled = false;
+        this.cdr.markForCheck();
+        if (this.originalInvoiceRemindersEnabled) {
+          this.saveInvoiceReminderSettings();
+        }
+      } else {
+        this.invoiceRemindersEnabled = true;
+        this.cdr.markForCheck();
+      }
+    });
+  }
+
+  saveInvoiceReminderSettings(): void {
+    if (!this.canManageInvoiceReminders) {
+      this.messageService.add({
+        severity: 'error',
+        summary: 'Access Denied',
+        detail: 'Only organization Administrators and Standard members can modify invoice reminder settings.',
+      });
+      return;
+    }
+    const days = Math.max(0, Math.min(365, Number(this.invoiceReminderDaysBefore ?? 3)));
+    this.invoiceReminderDaysBefore = days;
+    this.isSavingInvoiceReminders = true;
+    this.invoiceReminderService
+      .updateSettings({
+        enabled: this.invoiceRemindersEnabled,
+        daysBeforeDue: days,
+      })
+      .subscribe({
+        next: (res: Config) => {
+          this.isSavingInvoiceReminders = false;
+          if (res.success && 'data' in res && res.data) {
+            const updated = res.data as InvoiceReminderSettingsResponse;
+            this.invoiceRemindersEnabled = !!updated.enabled;
+            this.invoiceReminderDaysBefore = updated.daysBeforeDue;
+            this.originalInvoiceRemindersEnabled = this.invoiceRemindersEnabled;
+            this.originalInvoiceReminderDaysBefore = this.invoiceReminderDaysBefore;
+            this.messageService.add({
+              severity: 'success',
+              summary: 'Invoice Reminders Updated',
+              detail: updated.enabled
+                ? `Customer reminders enabled (${updated.daysBeforeDue} day(s) before due date).`
+                : 'Customer invoice reminders have been turned off.',
+            });
+          }
+          this.cdr.markForCheck();
+        },
+        error: (err) => {
+          this.isSavingInvoiceReminders = false;
+          this.invoiceRemindersEnabled = this.originalInvoiceRemindersEnabled;
+          if (err?.status === 403) {
+            this.canManageInvoiceReminders = false;
+          }
+          this.messageService.add({
+            severity: 'error',
+            summary: 'Update Failed',
+            detail: err?.error?.message || 'Could not update invoice reminder settings.',
+          });
+          this.cdr.markForCheck();
+        }
+      });
+  }
+
+  toggleCustomerReminderExclusion(contact: InvoiceReminderContactResponse, excluded: boolean): void {
+    if (!this.canManageInvoiceReminders) {
+      contact.excludeFromInvoiceReminders = !excluded;
+      this.cdr.markForCheck();
+      return;
+    }
+    this.togglingContactIds[contact.contactId] = true;
+    this.invoiceReminderService.setContactExclusion(contact.contactId, excluded).subscribe({
+      next: (res: Config) => {
+        this.togglingContactIds[contact.contactId] = false;
+        if (res.success && 'data' in res && res.data) {
+          const updated = res.data as InvoiceReminderContactResponse;
+          this.reminderCustomerContacts = this.reminderCustomerContacts.map((c) =>
+            c.contactId === updated.contactId ? updated : c
+          );
+          this.messageService.add({
+            severity: 'success',
+            summary: excluded ? 'Customer Excluded' : 'Customer Included',
+            detail: excluded
+              ? `${contact.name} will no longer receive automated invoice reminders.`
+              : `${contact.name} will receive automated invoice reminders.`,
+          });
+        }
+        this.cdr.markForCheck();
+      },
+      error: (err) => {
+        this.togglingContactIds[contact.contactId] = false;
+        contact.excludeFromInvoiceReminders = !excluded;
+        this.messageService.add({
+          severity: 'error',
+          summary: 'Update Failed',
+          detail: err?.error?.message || 'Failed to update contact reminder preference.',
+        });
+        this.cdr.markForCheck();
+      }
+    });
+  }
+
+  get filteredReminderContacts(): InvoiceReminderContactResponse[] {
+    const q = this.reminderContactSearch.trim().toLowerCase();
+    if (!q) {
+      return this.reminderCustomerContacts;
+    }
+    return this.reminderCustomerContacts.filter(
+      (c) =>
+        c.name.toLowerCase().includes(q) ||
+        (c.emailAddress && c.emailAddress.toLowerCase().includes(q)) ||
+        (c.accountNumber && c.accountNumber.toLowerCase().includes(q))
+    );
+  }
+
+  get excludedReminderCount(): number {
+    return this.reminderCustomerContacts.filter((c) => c.excludeFromInvoiceReminders).length;
   }
 }

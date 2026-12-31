@@ -1,0 +1,8 @@
+**/target/
+application/
+.env
+.env.*
+!.env.example
+certs/
+.git/
+*.log

@@ -7,6 +7,7 @@ import org.merra.dto.NewOrganizationResponse;
 import org.merra.dto.OrganizationMemberResponse;
 import org.merra.dto.OrganizationNameCheckResponse;
 import org.merra.dto.OrganizationProfileImageResponse;
+import org.merra.dto.PaymentTermsDto;
 import org.merra.dto.UpdateOrganizationMemberRoleRequest;
 import org.merra.services.OrganizationProfileImageService;
 import org.merra.services.OrganizationService;
@@ -189,6 +190,37 @@ public class OrganizationController {
 				HttpStatus.OK,
 				request);
 		return ResponseEntity.ok(response);
+	}
+
+	/**
+	 * Retrieves the default payment terms for the current organization.
+	 */
+	@PreAuthorize("hasAuthority('ORG_READ')")
+	@Operation(summary = "get current organization default payment terms")
+	@GetMapping("payment-terms")
+	public ResponseEntity<ApiResponse<PaymentTermsDto>> getOrganizationPaymentTerms() {
+		PaymentTermsDto paymentTerms = organizationService.getOrganizationPaymentTerms();
+		return ResponseEntity.ok(new ApiResponse<>(
+				"Organization payment terms retrieved successfully.",
+				true,
+				HttpStatus.OK,
+				paymentTerms));
+	}
+
+	/**
+	 * Updates the default payment terms (Bills & Sales) for the current organization.
+	 */
+	@PreAuthorize("hasAuthority('ORG_SETTINGS_WRITE')")
+	@Operation(summary = "update current organization default payment terms")
+	@PutMapping("payment-terms")
+	public ResponseEntity<ApiResponse<PaymentTermsDto>> updateOrganizationPaymentTerms(
+			@RequestBody(required = false) PaymentTermsDto request) {
+		PaymentTermsDto updated = organizationService.updateOrganizationPaymentTerms(request);
+		return ResponseEntity.ok(new ApiResponse<>(
+				"Organization payment terms updated successfully.",
+				true,
+				HttpStatus.OK,
+				updated));
 	}
 
 	/**

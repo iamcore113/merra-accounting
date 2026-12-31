@@ -3,11 +3,12 @@ import { CommonModule } from '@angular/common';
 import { ActivatedRoute, Router } from '@angular/router';
 import { ButtonModule } from 'primeng/button';
 import { LocalStorageService } from '../../shared/services/local-storage-service';
+import { NotificationBellComponent } from '../../shared/components/notification-bell/notification-bell';
 
 @Component({
   selector: 'app-organization-choice',
   standalone: true,
-  imports: [CommonModule, ButtonModule],
+  imports: [CommonModule, ButtonModule, NotificationBellComponent],
   templateUrl: './organization-choice.html',
   styleUrl: './organization-choice.scss',
 })

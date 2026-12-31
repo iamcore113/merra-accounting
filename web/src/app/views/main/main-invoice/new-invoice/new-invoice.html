@@ -1,9 +1,12 @@
-<div class="new-invoice-page">
+<div
+  class="new-invoice-page"
+  [class.live-template-mode]="showLiveTemplate"
+  [class.template-focus-mode]="showTemplateManageDrawer">
   <!-- Breadcrumb and page headers -->
   <div class="header-breadcrumb">
-    <a href="#" class="breadcrumb-link" (click)="$event.preventDefault()">Sales overview</a>
+    <a routerLink="/main/invoice" class="breadcrumb-link">Invoices</a>
     <span class="breadcrumb-separator">/</span>
-    <span class="breadcrumb-active">Invoices</span>
+    <span class="breadcrumb-active">New invoice</span>
   </div>
 
   <div class="header-action-row">
@@ -13,19 +16,14 @@
         <span class="status-badge">Draft</span>
       </div>
     </div>
-    <div class="header-right">
-      <!-- Approve & Email split button -->
-      <p-splitbutton label="Approve" (onClick)="saveInvoice('AUTHORISED')" [model]="approveItems" [disabled]="isSubmitting" [size]="'small'" styleClass="primary-split-btn"></p-splitbutton>
-
-      <!-- Save & Close split button -->
-      <p-splitbutton label="Save & close" (onClick)="saveInvoice('DRAFT')" [model]="saveItems" [disabled]="isSubmitting" [outlined]="true" [size]="'small'"></p-splitbutton>
-
-      <p-button label="Preview" icon="pi pi-eye" [outlined]="true" [size]="'small'" (onClick)="onPreview()"></p-button>
-    </div>
   </div>
 
-  <!-- Form container card -->
-  <div class="invoice-card">
+  <div
+    class="invoice-workspace"
+    [class.split-layout]="showLiveTemplate"
+    [class.template-focus-layout]="showTemplateManageDrawer">
+    <!-- Form container card -->
+    <div class="invoice-card">
     <form [formGroup]="invoiceForm" class="invoice-form-grid">
       <!-- To, Invoice Type, Invoice number, Reference -->
       <div class="form-field-wrapper">
@@ -70,6 +68,24 @@
           </p-select>
           <p-button icon="pi pi-plus" [outlined]="true" [size]="'small'" (click)="openNewContactDialog($event)" title="Add new contact"></p-button>
         </div>
+        @if (getSelectedContact(); as selectedContact) {
+          <button
+            type="button"
+            class="contact-cc-trigger"
+            [class.has-cc]="!!selectedContact.ccEmail"
+            (click)="openCcEmailDrawer()"
+            [pTooltip]="selectedContact.ccEmail ? 'Click to edit CC email' : 'Click to add CC email'"
+            tooltipPosition="bottom">
+            @if (selectedContact.ccEmail) {
+              <span class="cc-prefix">CC:</span>
+              <span class="cc-value">{{ selectedContact.ccEmail }}</span>
+              <i class="pi pi-pencil cc-edit-icon"></i>
+            } @else {
+              <i class="pi pi-envelope cc-add-icon"></i>
+              <span>CC</span>
+            }
+          </button>
+        }
         @if (contactTypeMismatchError) {
           <small class="field-error">
             <i class="pi pi-exclamation-circle"></i> {{ contactTypeMismatchError }}
@@ -183,6 +199,15 @@
           <small class="field-error">
             <i class="pi pi-exclamation-circle"></i> Due date is required
           </small>
+        } @else if (activePaymentTermHint) {
+          <small class="field-hint payment-term-hint-row">
+            <span>{{ activePaymentTermHint }}</span>
+            @if (dueDateManuallyOverridden) {
+              <button type="button" class="reset-due-date-link" (click)="applyDefaultDueDateFromTerms(true)">
+                Reset to default
+              </button>
+            }
+          </small>
         }
       </div>
 
@@ -190,20 +215,41 @@
         <label class="field-label">Amounts are</label>
         <p-select formControlName="lineAmountTypes" [options]="lineAmountTypesOptions" optionLabel="label" optionValue="value" [size]="'small'" styleClass="w-full"></p-select>
       </div>
-
-      <div class="form-field-wrapper">
-        <label class="field-label">Status</label>
-        <p-select formControlName="status" [options]="statuses" optionLabel="label" optionValue="value" [size]="'small'" styleClass="w-full"></p-select>
-      </div>
     </form>
+
+    <!-- Line Items Section Header & Empty Catalog Notice -->
+    <div class="line-items-toolbar">
+      <div class="toolbar-left">
+        <span class="toolbar-title">Line Items</span>
+        <span class="toolbar-hint">Select a predefined item to populate each invoice row</span>
+      </div>
+      <a routerLink="/main/invoice/line-items" class="line-item-settings-link">
+        <i class="pi pi-sliders-h"></i>
+        <span>Line Item Settings</span>
+      </a>
+    </div>
+
+    @if (!isLoadingCatalogItems && catalogLineItems.length === 0) {
+      <div class="empty-catalog-callout">
+        <div class="callout-text">
+          <i class="pi pi-info-circle"></i>
+          <span>
+            No predefined line items are configured for this organization yet. Configure predefined items first so you can select them below.
+          </span>
+        </div>
+        <a routerLink="/main/invoice/line-items">
+          <p-button label="Configure Line Items" icon="pi pi-sliders-h" [outlined]="true" [size]="'small'"></p-button>
+        </a>
+      </div>
+    }
 
     <!-- Table of line items -->
     <div class="table-container">
       <p-table [value]="lineItems" [size]="'small'" styleClass="p-datatable-sm line-items-table">
         <ng-template #header>
           <tr>
-            <th style="width: 18%">Item</th>
-            <th style="width: 28%">Description</th>
+            <th style="width: 20%">Item</th>
+            <th style="width: 26%">Description</th>
             <th style="width: 10%" class="text-right">Qty.</th>
             <th style="width: 12%" class="text-right">Price</th>
             <th style="width: 16%">Account</th>
@@ -213,27 +259,115 @@
           </tr>
         </ng-template>
         <ng-template #body let-element let-i="rowIndex">
-          <tr>
-            <td>
-              <input pInputText [pSize]="'small'" [(ngModel)]="element.itemCode" placeholder="Search item..." class="w-full" />
+          <tr [class.row-unselected]="!element.lineItemId">
+            <td class="item-column-cell">
+              @if (activeItemRowIndex === i) {
+                <p-select
+                  #activeSelect
+                  [options]="catalogLineItems"
+                  [(ngModel)]="element.lineItemId"
+                  (onChange)="onCatalogItemSelect(element, $event.value)"
+                  (onHide)="closeItemSelect(i)"
+                  optionLabel="displayLabel"
+                  optionValue="id"
+                  [filter]="true"
+                  filterBy="name,itemCode,description"
+                  [showClear]="true"
+                  placeholder="Search item..."
+                  [size]="'small'"
+                  styleClass="w-full"
+                  appendTo="body">
+                  <ng-template #item let-opt>
+                    <div class="catalog-select-option">
+                      <span class="opt-name">{{ opt.name }}</span>
+                      @if (opt.itemCode) {
+                        <span class="opt-code">{{ opt.itemCode }}</span>
+                      }
+                    </div>
+                  </ng-template>
+                  <ng-template #empty>
+                    <div style="display: flex; flex-direction: column; align-items: flex-start; gap: 0.45rem; padding: 0.25rem 0;">
+                      <span style="font-size: 0.8125rem; color: #64748b;">No line items found</span>
+                      <button
+                        type="button"
+                        (mousedown)="goToLineItemSettings($event)"
+                        (click)="goToLineItemSettings($event)"
+                        style="display: inline-flex; align-items: center; gap: 0.4rem; padding: 0.35rem 0.6rem; border: 1px dashed #689D4B; border-radius: 4px; background: #f0fdf4; color: #047857; font-size: 0.8125rem; font-weight: 600; cursor: pointer; width: 100%; justify-content: center;">
+                        <i class="pi pi-plus" style="font-size: 0.75rem;"></i>
+                        <span>Add line item</span>
+                      </button>
+                    </div>
+                  </ng-template>
+                  <ng-template #emptyfilter>
+                    <div style="display: flex; flex-direction: column; align-items: flex-start; gap: 0.45rem; padding: 0.25rem 0;">
+                      <span style="font-size: 0.8125rem; color: #64748b;">No matching line items</span>
+                      <button
+                        type="button"
+                        (mousedown)="goToLineItemSettings($event)"
+                        (click)="goToLineItemSettings($event)"
+                        style="display: inline-flex; align-items: center; gap: 0.4rem; padding: 0.35rem 0.6rem; border: 1px dashed #689D4B; border-radius: 4px; background: #f0fdf4; color: #047857; font-size: 0.8125rem; font-weight: 600; cursor: pointer; width: 100%; justify-content: center;">
+                        <i class="pi pi-plus" style="font-size: 0.75rem;"></i>
+                        <span>Add line item</span>
+                      </button>
+                    </div>
+                  </ng-template>
+                </p-select>
+              } @else {
+                <div
+                  class="inline-cell-trigger"
+                  [class.has-selection]="!!element.lineItemId"
+                  tabindex="0"
+                  role="button"
+                  (click)="activateItemSelect(i, $event)"
+                  (keydown.enter)="activateItemSelect(i, $event)"
+                  (keydown.space)="activateItemSelect(i, $event)">
+                  @if (element.lineItemId) {
+                    <div class="selected-item-display">
+                      @if (element.itemCode) {
+                        <span class="selected-item-code">{{ element.itemCode }}</span>
+                      }
+                      <span class="selected-item-name">{{ element.itemName }}</span>
+                    </div>
+                  }
+                </div>
+              }
+            </td>
+            <td class="desc-column-cell">
+              @if (element.lineItemId) {
+                <div
+                  class="static-cell-value"
+                  [pTooltip]="element.description"
+                  tooltipPosition="top"
+                  [showDelay]="150"
+                  tooltipStyleClass="desc-hover-popover">
+                  <span class="cell-plain-text">{{ element.description }}</span>
+                </div>
+              }
+            </td>
+            <td class="text-right">
+              @if (element.lineItemId) {
+                <span class="cell-plain-text">{{ element.quantity }}</span>
+              }
+            </td>
+            <td class="text-right">
+              @if (element.lineItemId) {
+                <span class="cell-plain-text">{{ element.price | number:'1.2-2' }}</span>
+              }
             </td>
             <td>
-              <input pInputText [pSize]="'small'" [(ngModel)]="element.description" placeholder="Description..." class="w-full" />
+              @if (element.lineItemId) {
+                <span class="cell-plain-text">{{ getAccountLabel(element.account) }}</span>
+              }
             </td>
             <td>
-              <input pInputText [pSize]="'small'" type="number" [(ngModel)]="element.quantity" (ngModelChange)="onItemChange(element)" min="0" class="w-full text-right" />
-            </td>
-            <td>
-              <input pInputText [pSize]="'small'" type="number" [(ngModel)]="element.price" (ngModelChange)="onItemChange(element)" min="0" step="0.01" class="w-full text-right" />
-            </td>
-            <td>
-              <p-select [options]="accounts" [(ngModel)]="element.account" optionLabel="name" optionValue="code" [size]="'small'" styleClass="w-full" appendTo="body"></p-select>
-            </td>
-            <td>
-              <p-select [options]="taxRates" [(ngModel)]="element.taxRate" (ngModelChange)="onItemChange(element)" optionLabel="label" optionValue="value" [size]="'small'" styleClass="w-full" appendTo="body"></p-select>
+              @if (element.lineItemId) {
+                <span class="cell-plain-text">{{ getTaxRateLabel(element.taxRate) }}</span>
+              }
             </td>
             <td class="amount-cell text-right">
-              {{ element.amount | number:'1.2-2' }}
+              @if (element.lineItemId) {
+                {{ element.amount | number:'1.2-2' }}
+              }
             </td>
             <td class="text-center">
               <p-button icon="pi pi-trash" [rounded]="true" [text]="true" severity="danger" [size]="'small'" (click)="deleteLineItem(i)" title="Delete row"></p-button>
@@ -248,8 +382,23 @@
       <p-button label="Add line" icon="pi pi-plus" [size]="'small'" (click)="addLineItem()"></p-button>
     </div>
 
-    <!-- Totals card display on the right/left side -->
+    <!-- Customer Note (left) & Totals (right) -->
     <div class="invoice-bottom-actions">
+      <div class="bottom-note-section">
+        <label class="note-label" for="invoice-customer-note">
+          Message on invoice <span class="optional-tag">(Optional)</span>
+        </label>
+        <textarea
+          id="invoice-customer-note"
+          pTextarea
+          [formControl]="noteControl"
+          rows="3"
+          maxlength="2000"
+          class="w-full note-textarea">
+        </textarea>
+        <small class="note-char-count">{{ (noteControl.value?.length || 0) }} / 2000</small>
+      </div>
+
       <div class="bottom-left-totals">
         <div class="totals-row">
           <span class="totals-label">Subtotal</span>
@@ -267,17 +416,56 @@
     </div>
   </div>
 
-  <!-- Create New Contact Dialog -->
-  <p-dialog
+    <aside
+      class="live-template-pane"
+      [class.is-visible]="showLiveTemplate"
+      [attr.aria-hidden]="!showLiveTemplate"
+      aria-label="Live default invoice template preview">
+      <div class="live-template-inner">
+        <div class="live-template-header">
+          <div class="live-template-title">
+            <i class="pi pi-eye"></i>
+            <span>Default Invoice Template</span>
+            <span class="live-pill">Live</span>
+          </div>
+          <div class="live-template-header-actions">
+            <p-button
+              label="Manage"
+              icon="pi pi-sliders-h"
+              [text]="true"
+              [size]="'small'"
+              (onClick)="openTemplateManageDrawer()"></p-button>
+            <p-button
+              label="Expand"
+              icon="pi pi-external-link"
+              [text]="true"
+              [size]="'small'"
+              (onClick)="onPreview()"></p-button>
+          </div>
+        </div>
+
+        <div class="live-template-viewport">
+          <div class="live-template-scale-wrap">
+            <app-invoice-preview
+              [invoice]="livePreviewData"
+              [isModal]="true">
+            </app-invoice-preview>
+          </div>
+        </div>
+      </div>
+    </aside>
+  </div>
+
+  <!-- Create New Contact Right Side Panel -->
+  <p-drawer
     header="Create New Contact"
     [(visible)]="showNewContactDialog"
+    position="right"
     [modal]="true"
     [closable]="!isSubmittingContact"
-    [draggable]="false"
-    [resizable]="false"
-    appendTo="body"
-    [style]="{ width: '480px', maxWidth: '95vw' }"
-    styleClass="new-contact-dialog"
+    [dismissible]="!isSubmittingContact"
+    [style]="{ width: '440px', maxWidth: '95vw' }"
+    styleClass="new-contact-drawer"
     (onHide)="onCloseNewContactDialog()">
     
     <form [formGroup]="newContactForm" (ngSubmit)="saveNewContact()">
@@ -342,5 +530,267 @@
           (click)="saveNewContact()"></p-button>
       </div>
     </ng-template>
+  </p-drawer>
+
+  <!-- No Predefined Line Items Prompt Dialog -->
+  <p-dialog
+    header="No Predefined Line Items Found"
+    [(visible)]="showNoLineItemsDialog"
+    [modal]="true"
+    [closable]="true"
+    [dismissableMask]="true"
+    [draggable]="false"
+    [resizable]="false"
+    appendTo="body"
+    [style]="{ width: '460px', maxWidth: '95vw' }"
+    styleClass="no-line-items-dialog"
+    (onHide)="closeNoLineItemsDialog()">
+    <div class="no-items-dialog-body">
+      <div class="no-items-icon-wrap">
+        <i class="pi pi-box"></i>
+      </div>
+      <div class="no-items-copy">
+        <p class="no-items-title">Line items have not been set up yet</p>
+        <p class="no-items-desc">
+          Predefined line items for this organization have not been created yet. Create at least one line item in Line Item Settings so you can select and populate rows on this invoice.
+        </p>
+      </div>
+    </div>
+
+    <ng-template #footer>
+      <div class="dialog-footer-actions">
+        <p-button
+          label="Go to Line Item Settings"
+          icon="pi pi-sliders-h"
+          [size]="'small'"
+          (onClick)="goToLineItemSettings()">
+        </p-button>
+      </div>
+    </ng-template>
   </p-dialog>
+
+  <!-- CC Email Right Side Panel -->
+  <p-drawer
+    [header]="getSelectedContact()?.ccEmail ? 'Edit CC Email' : 'Add CC Email'"
+    [(visible)]="showCcEmailDrawer"
+    position="right"
+    [modal]="true"
+    [closable]="!isSavingCcEmail"
+    [dismissible]="!isSavingCcEmail"
+    [style]="{ width: '420px', maxWidth: '95vw' }"
+    styleClass="cc-email-drawer"
+    (onHide)="closeCcEmailDrawer()">
+    @if (getSelectedContact(); as selectedContact) {
+      <div class="cc-drawer-body">
+        <div class="cc-contact-banner">
+          <div class="cc-contact-label">Contact</div>
+          <div class="cc-contact-name">{{ selectedContact.name }}</div>
+          @if (selectedContact.emailAddress) {
+            <div class="cc-contact-primary-email">
+              <i class="pi pi-envelope"></i> {{ selectedContact.emailAddress }}
+            </div>
+          }
+        </div>
+
+        <div class="cc-field-group">
+          <label for="contactCcEmailInput" class="field-label">CC Email Address</label>
+          <input
+            id="contactCcEmailInput"
+            pInputText
+            [pSize]="'small'"
+            type="email"
+            [formControl]="ccEmailControl"
+            placeholder="e.g. billing-cc@company.com"
+            class="w-full" />
+          @if (ccEmailControl.invalid && ccEmailControl.touched) {
+            <small class="field-error">
+              <i class="pi pi-exclamation-circle"></i> Please enter a valid email address.
+            </small>
+          } @else {
+            <small class="cc-field-hint">
+              Leave blank and save to remove the CC email for this contact.
+            </small>
+          }
+        </div>
+      </div>
+    }
+
+    <ng-template #footer>
+      <div class="dialog-footer-actions">
+        <p-button
+          label="Cancel"
+          severity="secondary"
+          [outlined]="true"
+          [size]="'small'"
+          [disabled]="isSavingCcEmail"
+          (click)="closeCcEmailDrawer()"></p-button>
+        <p-button
+          label="Save CC Email"
+          icon="pi pi-check"
+          [size]="'small'"
+          [loading]="isSavingCcEmail"
+          [disabled]="isLoadingCcContact || isSavingCcEmail || ccEmailControl.invalid"
+          (click)="saveCcEmail()"></p-button>
+      </div>
+    </ng-template>
+  </p-drawer>
+
+  <!-- Manage Invoice Template Right Side Panel -->
+  <p-drawer
+    header="Manage Invoice Template"
+    [(visible)]="showTemplateManageDrawer"
+    position="right"
+    [modal]="false"
+    [style]="{ width: '420px', maxWidth: '95vw' }"
+    styleClass="template-manage-drawer"
+    (onHide)="closeTemplateManageDrawer()">
+    <div class="template-manage-body">
+      <div class="manage-section">
+        <div class="manage-section-title">Invoice Logo</div>
+        <p class="manage-section-desc">
+          Choose which logo appears at the top of this invoice.
+        </p>
+
+        <div class="logo-choice-list" role="radiogroup" aria-label="Invoice logo options">
+          <button
+            type="button"
+            class="logo-choice-card"
+            [class.active]="logoMode === 'MERRA'"
+            (click)="selectLogoMode('MERRA')">
+            <div class="logo-choice-preview">
+              <img src="merra-logo.svg" alt="MERRA logo" class="choice-img-merra" />
+            </div>
+            <div class="logo-choice-info">
+              <div class="choice-title">MERRA Default Logo</div>
+              <div class="choice-sub">Use the standard MERRA branding</div>
+            </div>
+            <i class="pi" [ngClass]="logoMode === 'MERRA' ? 'pi-check-circle choice-check active' : 'pi-circle choice-check'"></i>
+          </button>
+
+          <button
+            type="button"
+            class="logo-choice-card"
+            [class.active]="logoMode === 'ORGANIZATION'"
+            [class.unavailable]="!orgProfileLogoUrl"
+            (click)="selectLogoMode('ORGANIZATION')">
+            <div class="logo-choice-preview">
+              @if (orgProfileLogoUrl) {
+                <img [src]="orgProfileLogoUrl" alt="Organization logo" class="choice-img-custom" />
+              } @else {
+                <i class="pi pi-building choice-placeholder-icon"></i>
+              }
+            </div>
+            <div class="logo-choice-info">
+              <div class="choice-title">Organization Profile Logo</div>
+              <div class="choice-sub">
+                {{ orgProfileLogoUrl ? 'Use your organization profile image' : 'No organization profile image uploaded yet' }}
+              </div>
+            </div>
+            <i class="pi" [ngClass]="logoMode === 'ORGANIZATION' ? 'pi-check-circle choice-check active' : 'pi-circle choice-check'"></i>
+          </button>
+
+          <button
+            type="button"
+            class="logo-choice-card"
+            [class.active]="logoMode === 'CUSTOM'"
+            (click)="invoiceLogoInput.click()">
+            <div class="logo-choice-preview">
+              @if (customLogoDataUrl) {
+                <img [src]="customLogoDataUrl" alt="Uploaded logo" class="choice-img-custom" />
+              } @else {
+                <i class="pi pi-upload choice-placeholder-icon"></i>
+              }
+            </div>
+            <div class="logo-choice-info">
+              <div class="choice-title">{{ customLogoDataUrl ? 'Custom Uploaded Logo' : 'Upload Custom Logo' }}</div>
+              <div class="choice-sub">
+                {{ customLogoFileName ? customLogoFileName + ' (click to replace)' : 'PNG, JPEG, WEBP, or SVG up to 2 MB' }}
+              </div>
+            </div>
+            <i class="pi" [ngClass]="logoMode === 'CUSTOM' ? 'pi-check-circle choice-check active' : 'pi-upload choice-check'"></i>
+          </button>
+
+          <button
+            type="button"
+            class="logo-choice-card choice-none"
+            [class.active]="logoMode === 'NONE'"
+            (click)="selectLogoMode('NONE')">
+            <div class="logo-choice-preview">
+              <i class="pi pi-ban choice-placeholder-icon"></i>
+            </div>
+            <div class="logo-choice-info">
+              <div class="choice-title">No Logo</div>
+              <div class="choice-sub">Remove the logo from this invoice</div>
+            </div>
+            <i class="pi" [ngClass]="logoMode === 'NONE' ? 'pi-check-circle choice-check active' : 'pi-circle choice-check'"></i>
+          </button>
+        </div>
+
+        <input
+          #invoiceLogoInput
+          type="file"
+          accept="image/png,image/jpeg,image/webp,image/svg+xml"
+          class="hidden-logo-input"
+          (change)="onCustomLogoSelected($event)" />
+      </div>
+    </div>
+
+    <ng-template #footer>
+      <div class="dialog-footer-actions">
+        <p-button
+          label="Done"
+          icon="pi pi-check"
+          [size]="'small'"
+          (onClick)="closeTemplateManageDrawer()"></p-button>
+      </div>
+    </ng-template>
+  </p-drawer>
+
+  <!-- Fixed Floating Bottom Action Bar -->
+  <div
+    class="invoice-floating-action-bar"
+    [class.drawer-open]="showTemplateManageDrawer"
+    role="region"
+    aria-label="Invoice actions">
+    <div class="floating-bar-left">
+      <div class="view-mode-toggle" role="group" aria-label="Invoice editor layout">
+        <button
+          type="button"
+          class="view-mode-btn"
+          [class.active]="!showLiveTemplate"
+          (click)="setLiveTemplateMode(false)">
+          <i class="pi pi-list"></i>
+          <span>Classic Form</span>
+        </button>
+        <button
+          type="button"
+          class="view-mode-btn live-template-btn"
+          [class.active]="showLiveTemplate"
+          (click)="setLiveTemplateMode(true)">
+          <i class="pi pi-file-pdf"></i>
+          <span>Live Template</span>
+        </button>
+      </div>
+    </div>
+
+    <div class="floating-bar-right">
+      <p-splitbutton
+        label="Save & close"
+        (onClick)="saveInvoice('DRAFT')"
+        [model]="saveItems"
+        [disabled]="isSubmitting"
+        [outlined]="true"
+        [size]="'small'"
+        appendTo="body"></p-splitbutton>
+
+      <p-splitbutton
+        label="Approve"
+        (onClick)="saveInvoice('AUTHORISED')"
+        [model]="approveItems"
+        [disabled]="isSubmitting"
+        [size]="'small'"
+        styleClass="primary-split-btn"
+        appendTo="body"></p-splitbutton>
+    </div>
+  </div>
 </div>

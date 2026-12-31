@@ -4,7 +4,10 @@ import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.LocalDate;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -15,12 +18,16 @@ import org.merra.dto.InvoiceDetailResponse;
 import org.merra.dto.InvoiceListResponse;
 import org.merra.dto.InvoiceMetaDataResponse;
 import org.merra.dto.UpdateInvoiceResponse;
+import org.merra.embedded.PhoneDetailsEmb;
 import org.merra.entities.Contact;
 import org.merra.entities.Invoice;
 import org.merra.entities.InvoiceType;
 import org.merra.entities.LineItem;
 import org.merra.entities.Organization;
+import org.merra.entities.OrganizationAddresses;
+import org.merra.entities.embedded.ContactAddressEmb;
 import org.merra.entities.embedded.InvoiceActionsEmb;
+import org.merra.entities.embedded.InvoiceLineItemEmb;
 import org.merra.exception.ResourceAlreadyExistsException;
 import org.merra.exceptions.OrganizationExceptions;
 import org.merra.repositories.AccountRepository;
@@ -29,11 +36,13 @@ import org.merra.repositories.InvoiceRepository;
 import org.merra.repositories.InvoiceStatusCodeRepository;
 import org.merra.repositories.InvoiceTypeRepository;
 import org.merra.repositories.LineAmountTypeRepository;
+import org.merra.repositories.LineItemRepository;
 import org.merra.repositories.TaxRateRepository;
 import org.merra.repositories.UserWorkspaceStateRepository;
 import org.merra.repositories.projections.AccountLookup;
 import org.merra.security.OrganizationAccessGuard;
 import org.merra.utilities.InvoiceConstants;
+import org.merra.utilities.PaymentTermsCalculator;
 import org.merra.utilities.RedisKeys;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.redis.core.RedisTemplate;
@@ -65,6 +74,7 @@ public class InvoiceService {
 	private final RedisTemplate<String, Object> redisTemplate;
 	private final NetworkKeyService networkKeyService;
 	private final OrganizationAccessGuard organizationAccessGuard;
+	private final LineItemRepository lineItemRepository;
 
 	public InvoiceService(
 			InvoiceRepository invoiceRepository,
@@ -80,7 +90,25 @@ public class InvoiceService {
 			NetworkKeyService networkKeyService) {
 		this(invoiceRepository, contactRepository, userWorkspaceStateRepository, journalService, accountRepository,
 				taxRateRepository, invoiceTypeRepository, invoiceStatusCodeRepository, lineAmountTypeRepository,
-				redisTemplate, networkKeyService, null);
+				redisTemplate, networkKeyService, null, null);
+	}
+
+	public InvoiceService(
+			InvoiceRepository invoiceRepository,
+			ContactRepository contactRepository,
+			UserWorkspaceStateRepository userWorkspaceStateRepository,
+			JournalService journalService,
+			AccountRepository accountRepository,
+			TaxRateRepository taxRateRepository,
+			InvoiceTypeRepository invoiceTypeRepository,
+			InvoiceStatusCodeRepository invoiceStatusCodeRepository,
+			LineAmountTypeRepository lineAmountTypeRepository,
+			RedisTemplate<String, Object> redisTemplate,
+			NetworkKeyService networkKeyService,
+			OrganizationAccessGuard organizationAccessGuard) {
+		this(invoiceRepository, contactRepository, userWorkspaceStateRepository, journalService, accountRepository,
+				taxRateRepository, invoiceTypeRepository, invoiceStatusCodeRepository, lineAmountTypeRepository,
+				redisTemplate, networkKeyService, organizationAccessGuard, null);
 	}
 
 	@Autowired
@@ -96,7 +124,8 @@ public class InvoiceService {
 			LineAmountTypeRepository lineAmountTypeRepository,
 			RedisTemplate<String, Object> redisTemplate,
 			NetworkKeyService networkKeyService,
-			@Autowired(required = false) OrganizationAccessGuard organizationAccessGuard) {
+			@Autowired(required = false) OrganizationAccessGuard organizationAccessGuard,
+			@Autowired(required = false) LineItemRepository lineItemRepository) {
 		this.redisTemplate = redisTemplate;
 		this.userWorkspaceStateRepository = userWorkspaceStateRepository;
 		this.invoiceRepository = invoiceRepository;
@@ -109,6 +138,7 @@ public class InvoiceService {
 		this.lineAmountTypeRepository = lineAmountTypeRepository;
 		this.networkKeyService = networkKeyService;
 		this.organizationAccessGuard = organizationAccessGuard;
+		this.lineItemRepository = lineItemRepository;
 	}
 
 	/**
@@ -182,13 +212,26 @@ public class InvoiceService {
 
 		// Process and set line items with calculations and discounts
 		setLineItems(invoice, request.lineItems(), request.lineAmountType(), contactDefaultDiscount,
-				currentOrganization.getId());
+				currentOrganization.getId(), false);
 		// Calculate invoice totals, subtotals, and tax amounts
 		calculateInvoice(invoice);
 
-		// Set invoice issue and due dates
-		invoice.setDate(request.date());
-		invoice.setDueDate(request.dueDate());
+		// Set invoice issue and due dates (using effective payment terms when dueDate is not explicitly supplied)
+		LocalDate effectiveIssueDate = request.date() != null ? request.date() : LocalDate.now();
+		LocalDate effectiveDueDate = request.dueDate();
+		if (effectiveDueDate == null) {
+			effectiveDueDate = PaymentTermsCalculator.resolveDefaultDueDate(
+					currentOrganization, getContact, isSupplierInvoice, effectiveIssueDate);
+			if (effectiveDueDate == null) {
+				throw new IllegalArgumentException(
+						"Due date is required when no default payment terms are configured.");
+			}
+		}
+		if (effectiveDueDate.isBefore(effectiveIssueDate)) {
+			throw new IllegalArgumentException("Due date cannot be earlier than issue date.");
+		}
+		invoice.setDate(effectiveIssueDate);
+		invoice.setDueDate(effectiveDueDate);
 
 		// Set invoice status
 		final String status = request.status();
@@ -246,9 +289,11 @@ public class InvoiceService {
 			}
 		}
 
-		// Set resolved invoice number and optional reference
+		// Set resolved invoice number, optional reference, optional customer note, and logo customization
 		invoice.setInvoiceNumber(invoiceNumber);
 		invoice.setReference(request.reference());
+		invoice.setNote(request.note() != null && !request.note().isBlank() ? request.note().trim() : null);
+		applyInvoiceLogo(invoice, request.logoMode(), request.customLogo());
 
 		// Persist the invoice entity to the database
 		Invoice savedInvoice = invoiceRepository.save(invoice);
@@ -282,12 +327,80 @@ public class InvoiceService {
 	 */
 	private void setInvoiceActions(Invoice invoice, @NotNull String status) {
 		InvoiceActionsEmb invoiceActions = new InvoiceActionsEmb();
-		if (status.equalsIgnoreCase(InvoiceConstants.INVOICE_STATUS_DRAFT)) {
-			invoiceActions.setDelete(true);
-			invoiceActions.setEdit(true);
-		}
+		String normalized = normalizeStatus(status);
+		boolean isPreAuthorised = InvoiceConstants.INVOICE_STATUS_DRAFT.equals(normalized)
+				|| InvoiceConstants.INVOICE_STATUS_SUBMITTED.equals(normalized);
+		boolean isAuthorised = InvoiceConstants.INVOICE_STATUS_AUTHORISED.equals(normalized)
+				|| "APPROVED".equals(normalized);
+
+		invoiceActions.setDelete(isPreAuthorised);
+		invoiceActions.setEdit(isPreAuthorised || isAuthorised);
 
 		invoice.setActions(invoiceActions);
+	}
+
+	private static String normalizeStatus(String status) {
+		return status == null ? InvoiceConstants.INVOICE_STATUS_DRAFT : status.trim().toUpperCase();
+	}
+
+	/**
+	 * Enforces forward-only invoice status transitions so users cannot undo statuses
+	 * or restore voided/paid invoices.
+	 */
+	private static void validateStatusTransition(String currentStatus, String targetStatus) {
+		String from = normalizeStatus(currentStatus);
+		String to = normalizeStatus(targetStatus);
+
+		if (from.equals(to)) {
+			return;
+		}
+
+		switch (from) {
+			case InvoiceConstants.INVOICE_STATUS_DRAFT -> {
+				if (InvoiceConstants.INVOICE_STATUS_SUBMITTED.equals(to)
+						|| InvoiceConstants.INVOICE_STATUS_AUTHORISED.equals(to)) {
+					return;
+				}
+				throw new IllegalStateException(
+						"Draft invoices can only be moved forward to SUBMITTED or AUTHORISED.");
+			}
+			case InvoiceConstants.INVOICE_STATUS_SUBMITTED -> {
+				if (InvoiceConstants.INVOICE_STATUS_AUTHORISED.equals(to)) {
+					return;
+				}
+				throw new IllegalStateException(
+						"Submitted invoices cannot be reverted to Draft and can only move forward to AUTHORISED.");
+			}
+			case InvoiceConstants.INVOICE_STATUS_AUTHORISED, "APPROVED" -> {
+				if (InvoiceConstants.INVOICE_STATUS_PAID.equals(to)
+						|| InvoiceConstants.INVOICE_STATUS_VOIDED.equals(to)) {
+					return;
+				}
+				throw new IllegalStateException(
+						"Authorised invoices cannot be reverted to an earlier status. They can only be marked as PAID or VOIDED.");
+			}
+			case InvoiceConstants.INVOICE_STATUS_PAID -> throw new IllegalStateException(
+					"Paid invoices are finalized and cannot be changed to another status.");
+			case InvoiceConstants.INVOICE_STATUS_VOIDED -> throw new IllegalStateException(
+					"Voided invoices are permanently cancelled and cannot be restored to another status.");
+			case InvoiceConstants.INVOICE_STATUS_DELETED -> throw new IllegalStateException(
+					"Deleted invoices cannot be restored.");
+			default -> throw new IllegalStateException(
+					"Invalid status transition from " + from + " to " + to + ".");
+		}
+	}
+
+	private static void assertInvoiceEditable(String currentStatus) {
+		String normalized = normalizeStatus(currentStatus);
+		if (InvoiceConstants.INVOICE_STATUS_PAID.equals(normalized)) {
+			throw new IllegalStateException("Paid invoices cannot be edited.");
+		}
+		if (InvoiceConstants.INVOICE_STATUS_VOIDED.equals(normalized)) {
+			throw new IllegalStateException("Voided invoices are cancelled and cannot be edited.");
+		}
+		if (InvoiceConstants.INVOICE_STATUS_DELETED.equals(normalized)) {
+			throw new IllegalStateException("Deleted invoices cannot be edited.");
+		}
 	}
 
 	/**
@@ -302,46 +415,109 @@ public class InvoiceService {
 	 */
 	private Invoice setLineItems(
 			@NotNull Invoice invoice,
-			@NotNull Set<CreateInvoiceRequest.LineItems> lineItemsSet,
+			@NotNull List<CreateInvoiceRequest.LineItems> lineItemsList,
 			String lineAmountTypeRequest, // could be null or blank if not provided in the request
 			Integer customerDefaultDiscount,
-			@NotNull UUID organizationId) {
-		/**
-		 * Determine the line amount type (tax inclusive vs exclusive) for the invoice.
-		 * 
-		 * Priority order:
-		 * 1. Use the lineAmountTypeRequest parameter if provided (not blank)
-		 * 2. Default to "EXCLUSIVE" if not specified
-		 * 
-		 * This determines whether line item amounts include tax (INCLUSIVE) or exclude
-		 * tax (EXCLUSIVE).
-		 */
+			@NotNull UUID organizationId,
+			boolean isUpdate) {
 		final String getLineAmountType = (lineAmountTypeRequest != null && !lineAmountTypeRequest.isBlank())
 				? lineAmountTypeRequest
 				: InvoiceConstants.INVOICE_LINE_AMOUNT_TYPE_EXCLUSIVE;
 
-		// Apply the determined line amount type to the invoice
 		invoice.setLineAmountTypes(getLineAmountType);
 
-		Set<LineItem> lineItems = lineItemsSet
+		Map<UUID, InvoiceLineItemEmb> existingSnapshotsById = new HashMap<>();
+		boolean hasLegacySnapshotsWithoutId = false;
+		if (isUpdate && invoice.getLineItems() != null) {
+			for (InvoiceLineItemEmb prev : invoice.getLineItems()) {
+				if (prev != null && prev.getLineItemId() != null) {
+					existingSnapshotsById.putIfAbsent(prev.getLineItemId(), prev);
+				} else if (prev != null) {
+					hasLegacySnapshotsWithoutId = true;
+				}
+			}
+		}
+		final boolean allowLegacyNullLineItemId = isUpdate && hasLegacySnapshotsWithoutId;
+
+		List<InvoiceLineItemEmb> lineItems = lineItemsList
 				.stream()
 				.map(lineItem -> {
-					LineItem createLineItem = new LineItem();
-					createLineItem.setLineItemId(UUID.randomUUID().toString());
-					createLineItem.setInvoice(invoice);
+					UUID selectedLineItemId = lineItem.lineItemId();
+					LineItem catalogItem = null;
+					InvoiceLineItemEmb fallbackSnapshot = null;
 
-					/**
-					 * Resolve the tax type for the line item.
-					 * Priority:
-					 * 1) Use overrideTaxType when explicitly provided in the request.
-					 * 2) Otherwise, derive the tax type from the selected account code within
-					 * the current organization.
-					 * 3) If not found, default to "NONE".
-					 */
+					if (selectedLineItemId == null) {
+						if (!allowLegacyNullLineItemId) {
+							throw new IllegalArgumentException(
+									"A predefined line item must be selected for every invoice row.");
+						}
+					} else {
+						if (lineItemRepository != null) {
+							catalogItem = lineItemRepository
+									.findByIdAndOrganizationId(selectedLineItemId, organizationId)
+									.orElse(null);
+						}
+						if (catalogItem == null) {
+							if (isUpdate && existingSnapshotsById.containsKey(selectedLineItemId)) {
+								fallbackSnapshot = existingSnapshotsById.get(selectedLineItemId);
+							} else {
+								throw new EntityNotFoundException(OrganizationExceptions.NOT_FOUND_LINE_ITEM);
+							}
+						}
+					}
+
+					String itemCode = catalogItem != null
+							? catalogItem.getItemCode()
+							: (fallbackSnapshot != null ? fallbackSnapshot.getItemCode() : null);
+					String itemName = catalogItem != null
+							? catalogItem.getName()
+							: (fallbackSnapshot != null ? fallbackSnapshot.getItemName() : null);
+
+					String effectiveDescription = (lineItem.description() != null && !lineItem.description().isBlank())
+							? lineItem.description().trim()
+							: (catalogItem != null
+									? catalogItem.getDescription()
+									: (fallbackSnapshot != null ? fallbackSnapshot.getDescription() : null));
+					if (effectiveDescription == null || effectiveDescription.isBlank()) {
+						throw new IllegalArgumentException("description component cannot be null or blank.");
+					}
+
+					Double effectiveQuantity = lineItem.quantity() != null
+							? lineItem.quantity()
+							: (catalogItem != null && catalogItem.getQuantity() != null
+									? catalogItem.getQuantity().doubleValue()
+									: (fallbackSnapshot != null ? fallbackSnapshot.getQuantity() : null));
+					if (effectiveQuantity == null || effectiveQuantity < 1.0) {
+						throw new IllegalArgumentException("quantity component must be at least 1.0.");
+					}
+
+					Double effectiveUnitAmount = lineItem.unitAmount() != null
+							? lineItem.unitAmount()
+							: (catalogItem != null && catalogItem.getUnitAmount() != null
+									? catalogItem.getUnitAmount().doubleValue()
+									: (fallbackSnapshot != null ? fallbackSnapshot.getUnitAmount() : null));
+					if (effectiveUnitAmount == null || effectiveUnitAmount < 0.0) {
+						throw new IllegalArgumentException("unitAmount component cannot be null or negative.");
+					}
+
+					String effectiveAccountCode = (lineItem.accountCode() != null && !lineItem.accountCode().isBlank())
+							? lineItem.accountCode().trim()
+							: (catalogItem != null
+									? catalogItem.getAccountCode()
+									: (fallbackSnapshot != null ? fallbackSnapshot.getAccountCode() : null));
+					if (effectiveAccountCode == null || effectiveAccountCode.isBlank()) {
+						throw new IllegalArgumentException("accountCode component cannot be null or blank.");
+					}
+
+					InvoiceLineItemEmb createLineItem = new InvoiceLineItemEmb();
+					createLineItem.setLineItemId(selectedLineItemId);
+					createLineItem.setItemCode(itemCode);
+					createLineItem.setItemName(itemName != null ? itemName : effectiveDescription);
+
 					String taxType = null;
 					if (lineItem.overrideTaxType() == null || lineItem.overrideTaxType().isBlank()) {
 						Optional<AccountLookup> accountLookupOpt = accountRepository
-								.findAccountByCodeAndOrganization(lineItem.accountCode(), organizationId);
+								.findAccountByCodeAndOrganization(effectiveAccountCode, organizationId);
 						if (accountLookupOpt.isPresent() && accountLookupOpt.get().getTaxType() != null
 								&& !accountLookupOpt.get().getTaxType().isBlank()) {
 							taxType = accountLookupOpt.get().getTaxType();
@@ -352,28 +528,20 @@ public class InvoiceService {
 						taxType = lineItem.overrideTaxType();
 					}
 
-					// Check if line item discount rate is specified.
-					// If not, check if customer's default discount rate is specified.
 					Integer discountRate = lineItem.discountRate() != null && lineItem.discountRate() > 0
 							? lineItem.discountRate()
 							: (customerDefaultDiscount != null && customerDefaultDiscount > 0 ? customerDefaultDiscount : null);
 
-					// Calculate the line amount
-					Double calculateLineAmount = null;
-					calculateLineAmount = discountRate != null
-							? lineItem.quantity() * lineItem.unitAmount() * ((100.0 - discountRate) / 100.0)
-							: lineItem.quantity() * lineItem.unitAmount();
+					Double calculateLineAmount = discountRate != null
+							? effectiveQuantity * effectiveUnitAmount * ((100.0 - discountRate) / 100.0)
+							: effectiveQuantity * effectiveUnitAmount;
 
 					if (discountRate != null) {
 						createLineItem.setDiscountRate(discountRate);
 					}
 
-					/**
-					 * Calculate tax amount by:
-					 * - calculate net line amount
-					 * - get the tax type rate
-					 */
-					BigDecimal netLineAmount = BigDecimal.valueOf(calculateLineAmount != null ? calculateLineAmount : (lineItem.quantity() * lineItem.unitAmount()));
+					BigDecimal netLineAmount = BigDecimal.valueOf(
+							calculateLineAmount != null ? calculateLineAmount : (effectiveQuantity * effectiveUnitAmount));
 
 					BigDecimal effectiveRate = BigDecimal.ZERO;
 					if (taxType != null && !taxType.isBlank() && !taxType.equalsIgnoreCase("NONE")) {
@@ -387,36 +555,34 @@ public class InvoiceService {
 
 					if (getLineAmountType
 							.compareToIgnoreCase(InvoiceConstants.INVOICE_LINE_AMOUNT_TYPE_EXCLUSIVE) == 0) {
-						// Exclusive mode: line amounts are net, so tax is added on top.
 						calculateTaxAmount = netLineAmount.multiply(taxRate).setScale(2, RoundingMode.HALF_UP);
 						lineItemTotal = netLineAmount.add(calculateTaxAmount).setScale(2, RoundingMode.HALF_UP);
 
 					} else if (getLineAmountType
 							.compareToIgnoreCase(InvoiceConstants.INVOICE_LINE_AMOUNT_TYPE_INCLUSIVE) == 0) {
-						// Inclusive mode: unit amount already includes tax, so extract the tax portion.
 						BigDecimal onePlusTaxRate = BigDecimal.ONE.add(taxRate);
 						BigDecimal netPrice = netLineAmount.divide(onePlusTaxRate, 4, RoundingMode.HALF_UP);
 						calculateTaxAmount = netLineAmount.subtract(netPrice).setScale(2, RoundingMode.HALF_UP);
 						lineItemTotal = netLineAmount.setScale(2, RoundingMode.HALF_UP);
 						calculateLineAmount = lineItemTotal.subtract(calculateTaxAmount).doubleValue();
 
-					} else { // NoTax mode: tax is explicitly zero and total equals unit amount.
+					} else {
 						calculateTaxAmount = BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP);
 						lineItemTotal = netLineAmount.setScale(2, RoundingMode.HALF_UP);
 					}
 
-					createLineItem.setDescription(lineItem.description());
-					createLineItem.setQuantity(lineItem.quantity());
-					createLineItem.setUnitAmount(lineItem.unitAmount());
+					createLineItem.setDescription(effectiveDescription);
+					createLineItem.setQuantity(effectiveQuantity);
+					createLineItem.setUnitAmount(effectiveUnitAmount);
 					createLineItem.setLineAmount(calculateLineAmount != null ? calculateLineAmount : netLineAmount.doubleValue());
-					createLineItem.setAccountCode(lineItem.accountCode());
+					createLineItem.setAccountCode(effectiveAccountCode);
 					createLineItem.setTaxAmount(calculateTaxAmount);
 					createLineItem.setTaxType(taxType != null && !taxType.isBlank() ? taxType : "NONE");
 					createLineItem.setTotal(lineItemTotal);
 
 					return createLineItem;
 				})
-				.collect(Collectors.toSet());
+				.collect(Collectors.toList());
 
 		invoice.setLineItems(lineItems);
 
@@ -443,7 +609,7 @@ public class InvoiceService {
 
 		// Calculate and set total tax
 		BigDecimal totalTax = invoice.getLineItems().stream()
-				.map(LineItem::getTaxAmount)
+				.map(InvoiceLineItemEmb::getTaxAmount)
 				.reduce(BigDecimal.ZERO, BigDecimal::add);
 
 		invoice.setTotalTax(totalTax);
@@ -475,20 +641,28 @@ public class InvoiceService {
 			organizationAccessGuard.checkInvoiceWrite(isSupplierInvoiceType(findInvoiceById.getType()), status);
 		}
 		final String formerStatus = findInvoiceById.getStatus();
+		final String targetStatus = normalizeStatus(status);
 
-		findInvoiceById.setStatus(status);
-		setInvoiceActions(findInvoiceById, status);
+		validateStatusTransition(formerStatus, targetStatus);
+
+		findInvoiceById.setStatus(targetStatus);
+		setInvoiceActions(findInvoiceById, targetStatus);
 		invoiceRepository.save(findInvoiceById);
 
 		/**
-		 * If the status is updated to @AUTHORISED
-		 * create a journal entry for this.
+		 * If the status is updated to AUTHORISED, post the double-entry journal.
+		 * If the status is updated to VOIDED, post a reversing journal to cancel financial impact
+		 * while preserving audit history.
 		 */
-		if (status.equals(InvoiceConstants.INVOICE_STATUS_AUTHORISED)) {
+		if (InvoiceConstants.INVOICE_STATUS_AUTHORISED.equals(targetStatus)
+				&& !InvoiceConstants.INVOICE_STATUS_AUTHORISED.equalsIgnoreCase(formerStatus)) {
 			journalService.entry(
 					findInvoiceById.getLineItems(),
 					findInvoiceById.getOrganization(),
 					findInvoiceById);
+		} else if (InvoiceConstants.INVOICE_STATUS_VOIDED.equals(targetStatus)
+				&& !InvoiceConstants.INVOICE_STATUS_VOIDED.equalsIgnoreCase(formerStatus)) {
+			journalService.reverseForVoid(findInvoiceById);
 		}
 
 		String currentStatus = findInvoiceById.getStatus();
@@ -513,6 +687,9 @@ public class InvoiceService {
 
 		Invoice invoice = invoiceRepository.findByInvoiceIdAndOrganizationId(invoiceId, currentOrganization.getId())
 				.orElseThrow(() -> new EntityNotFoundException(OrganizationExceptions.NOT_FOUND_INVOICE));
+
+		assertInvoiceEditable(invoice.getStatus());
+		validateStatusTransition(invoice.getStatus(), request.status());
 
 		// Set the invoice type
 		final InvoiceType invoiceType = invoiceTypeRepository.findById(request.invoiceType())
@@ -555,28 +732,58 @@ public class InvoiceService {
 		final Integer contactDefaultDiscount = getContact.getDefaultDiscount();
 
 		setLineItems(invoice, request.lineItems(), request.lineAmountType(), contactDefaultDiscount,
-				currentOrganization.getId());
+				currentOrganization.getId(), true);
 		calculateInvoice(invoice);
 
-		invoice.setDate(request.date());
-		invoice.setDueDate(request.dueDate());
-
 		final String formerStatus = invoice.getStatus();
-		final String status = request.status();
+		final String normalizedFormerStatus = normalizeStatus(formerStatus);
+		final boolean canChangeDueDate = InvoiceConstants.INVOICE_STATUS_DRAFT.equals(normalizedFormerStatus)
+				|| InvoiceConstants.INVOICE_STATUS_SUBMITTED.equals(normalizedFormerStatus);
+
+		LocalDate effectiveIssueDate = request.date() != null ? request.date() : invoice.getDate();
+		invoice.setDate(effectiveIssueDate);
+
+		if (request.dueDate() != null) {
+			if (!canChangeDueDate && !Objects.equals(invoice.getDueDate(), request.dueDate())) {
+				throw new IllegalStateException(
+						"Invoice due date can only be changed when the invoice status is DRAFT or SUBMITTED.");
+			}
+			if (canChangeDueDate) {
+				if (effectiveIssueDate != null && request.dueDate().isBefore(effectiveIssueDate)) {
+					throw new IllegalArgumentException("Due date cannot be earlier than issue date.");
+				}
+				invoice.setDueDate(request.dueDate());
+			}
+		} else if (canChangeDueDate && effectiveIssueDate != null) {
+			LocalDate calculatedDue = PaymentTermsCalculator.resolveDefaultDueDate(
+					currentOrganization, getContact, isSupplierInvoice, effectiveIssueDate);
+			if (calculatedDue != null) {
+				invoice.setDueDate(calculatedDue);
+			}
+		}
+
+		final String status = normalizeStatus(request.status());
 		invoice.setStatus(status);
 		setInvoiceActions(invoice, status);
 
 		if (request.reference() != null) {
 			invoice.setReference(request.reference());
 		}
+		invoice.setNote(request.note() != null && !request.note().isBlank() ? request.note().trim() : null);
+		if (request.logoMode() != null || request.customLogo() != null) {
+			applyInvoiceLogo(invoice, request.logoMode(), request.customLogo());
+		}
 
-		// If transitioning to AUTHORISED, create journal entry
-		if (!formerStatus.equalsIgnoreCase(InvoiceConstants.INVOICE_STATUS_AUTHORISED)
-				&& status.equalsIgnoreCase(InvoiceConstants.INVOICE_STATUS_AUTHORISED)) {
+		// If transitioning to AUTHORISED, create journal entry; if transitioning to VOIDED, reverse it
+		if (!InvoiceConstants.INVOICE_STATUS_AUTHORISED.equalsIgnoreCase(formerStatus)
+				&& InvoiceConstants.INVOICE_STATUS_AUTHORISED.equals(status)) {
 			journalService.entry(
 					invoice.getLineItems(),
 					invoice.getOrganization(),
 					invoice);
+		} else if (!InvoiceConstants.INVOICE_STATUS_VOIDED.equalsIgnoreCase(formerStatus)
+				&& InvoiceConstants.INVOICE_STATUS_VOIDED.equals(status)) {
+			journalService.reverseForVoid(invoice);
 		}
 
 		invoiceRepository.save(invoice);
@@ -600,8 +807,17 @@ public class InvoiceService {
 			organizationAccessGuard.checkInvoiceDelete(isSupplierInvoiceType(invoice.getType()));
 		}
 
-		if (InvoiceConstants.INVOICE_STATUS_PAID.equalsIgnoreCase(invoice.getStatus())) {
-			throw new IllegalStateException("Paid invoices cannot be deleted. You can mark it as voided instead.");
+		String currentStatus = normalizeStatus(invoice.getStatus());
+		if (InvoiceConstants.INVOICE_STATUS_AUTHORISED.equals(currentStatus) || "APPROVED".equals(currentStatus)) {
+			throw new IllegalStateException(
+					"Authorised invoices cannot be deleted. Void the invoice instead to cancel it while preserving audit history.");
+		}
+		if (InvoiceConstants.INVOICE_STATUS_PAID.equals(currentStatus)) {
+			throw new IllegalStateException("Paid invoices cannot be deleted.");
+		}
+		if (InvoiceConstants.INVOICE_STATUS_VOIDED.equals(currentStatus)) {
+			throw new IllegalStateException(
+					"Voided invoices cannot be deleted because they remain on record for audit history.");
 		}
 
 		invoiceRepository.delete(invoice);
@@ -763,8 +979,9 @@ public class InvoiceService {
 		List<InvoiceDetailResponse.LineItemDetail> lineItems = new ArrayList<>();
 		if (invoice.getLineItems() != null) {
 			lineItems = invoice.getLineItems().stream().map(li -> new InvoiceDetailResponse.LineItemDetail(
-					li.getId(),
 					li.getLineItemId(),
+					li.getItemCode(),
+					li.getItemName(),
 					li.getDescription(),
 					li.getQuantity(),
 					li.getUnitAmount(),
@@ -776,23 +993,40 @@ public class InvoiceService {
 					li.getTotal())).collect(Collectors.toList());
 		}
 
-		String orgName = currentOrganization.getDisplayName() != null ? currentOrganization.getDisplayName() : currentOrganization.getLegalName();
+		String orgDisplayName = currentOrganization.getDisplayName() != null && !currentOrganization.getDisplayName().isBlank()
+				? currentOrganization.getDisplayName().trim()
+				: currentOrganization.getLegalName();
+		String orgLegalName = currentOrganization.getLegalName() != null && !currentOrganization.getLegalName().isBlank()
+				? currentOrganization.getLegalName().trim()
+				: null;
+		String orgPhone = formatPrimaryPhone(currentOrganization.getPhoneNo());
+		String orgAddress = formatOrganizationAddress(currentOrganization.getAddresses());
+		String orgWebsite = currentOrganization.getWebsite() != null && !currentOrganization.getWebsite().isBlank()
+				? currentOrganization.getWebsite().trim()
+				: null;
+
+		String contactPhone = c != null ? formatPrimaryPhone(c.getPhoneNo()) : null;
+		String contactAddress = c != null ? formatContactAddress(c.getAddress()) : null;
 
 		return new InvoiceDetailResponse(
 				invoice.getInvoiceId(),
 				invoice.getInvoiceNumber(),
 				type,
 				typeName,
-				orgName,
+				orgDisplayName,
+				orgLegalName,
 				currentOrganization.getEmail(),
-				null,
-				null,
+				orgPhone,
+				orgWebsite,
+				orgAddress,
 				null,
 				c != null ? c.getId() : null,
 				c != null ? c.getName() : "Unknown Contact",
+				c != null ? c.getFirstName() : null,
+				c != null ? c.getLastName() : null,
 				c != null ? c.getEmailAddress() : null,
-				null,
-				null,
+				contactPhone,
+				contactAddress,
 				c != null ? c.getAccountNumber() : null,
 				contactType,
 				invoice.getDate(),
@@ -800,9 +1034,102 @@ public class InvoiceService {
 				invoice.getLineAmountTypes(),
 				invoice.getStatus(),
 				invoice.getReference(),
+				invoice.getNote(),
+				invoice.getLogoMode(),
+				invoice.getCustomLogo(),
 				invoice.getSubTotal(),
 				invoice.getTotalTax(),
 				invoice.getGrandTotal(),
 				lineItems);
+	}
+
+	private static void applyInvoiceLogo(Invoice invoice, String rawLogoMode, String rawCustomLogo) {
+		String mode = (rawLogoMode != null && !rawLogoMode.isBlank())
+				? rawLogoMode.trim().toUpperCase()
+				: "MERRA";
+		if (!Set.of("MERRA", "ORGANIZATION", "CUSTOM", "NONE").contains(mode)) {
+			throw new IllegalArgumentException("Invalid invoice logo mode: " + mode);
+		}
+		invoice.setLogoMode(mode);
+		if ("CUSTOM".equals(mode)) {
+			String trimmedLogo = rawCustomLogo != null ? rawCustomLogo.trim() : null;
+			if (trimmedLogo == null || trimmedLogo.isBlank()) {
+				throw new IllegalArgumentException("Custom logo image data is required when logoMode is CUSTOM.");
+			}
+			if (!trimmedLogo.startsWith("data:image/")) {
+				throw new IllegalArgumentException("Custom logo must be a valid base64 image data URL.");
+			}
+			if (trimmedLogo.length() > 3_000_000) {
+				throw new IllegalArgumentException("Custom logo image exceeds maximum allowed size.");
+			}
+			invoice.setCustomLogo(trimmedLogo);
+		} else {
+			invoice.setCustomLogo(null);
+		}
+	}
+
+	private static String formatPrimaryPhone(Set<PhoneDetailsEmb> phones) {
+		if (phones == null || phones.isEmpty()) {
+			return null;
+		}
+		PhoneDetailsEmb selected = phones.stream()
+				.filter(p -> p != null && p.getPhoneNumber() != null && !p.getPhoneNumber().isBlank())
+				.filter(p -> Boolean.TRUE.equals(p.getIsDefault()))
+				.findFirst()
+				.orElseGet(() -> phones.stream()
+						.filter(p -> p != null && p.getPhoneNumber() != null && !p.getPhoneNumber().isBlank())
+						.findFirst()
+						.orElse(null));
+		if (selected == null) {
+			return null;
+		}
+		StringBuilder sb = new StringBuilder();
+		if (selected.getPhoneCountryCode() != null && !selected.getPhoneCountryCode().isBlank()) {
+			String cc = selected.getPhoneCountryCode().trim();
+			sb.append(cc.startsWith("+") ? cc : "+" + cc).append(" ");
+		}
+		if (selected.getPhoneAreaCode() != null && !selected.getPhoneAreaCode().isBlank()) {
+			sb.append("(").append(selected.getPhoneAreaCode().trim()).append(") ");
+		}
+		sb.append(selected.getPhoneNumber().trim());
+		return sb.toString().trim();
+	}
+
+	private static String formatOrganizationAddress(List<OrganizationAddresses> addresses) {
+		if (addresses == null || addresses.isEmpty()) {
+			return null;
+		}
+		OrganizationAddresses addr = addresses.get(0);
+		if (addr == null) {
+			return null;
+		}
+		List<String> parts = new ArrayList<>();
+		if (addr.getAddresses() != null) {
+			addr.getAddresses().values().stream()
+					.filter(v -> v != null && !v.isBlank())
+					.map(String::trim)
+					.forEach(parts::add);
+		}
+		if (addr.getCity() != null && !addr.getCity().isBlank()) {
+			parts.add(addr.getCity().trim());
+		}
+		if (addr.getPostalCode() != null && !addr.getPostalCode().isBlank()) {
+			parts.add(addr.getPostalCode().trim());
+		}
+		if (addr.getCountry() != null && !addr.getCountry().isBlank()) {
+			parts.add(addr.getCountry().trim());
+		}
+		return parts.isEmpty() ? null : String.join(", ", parts);
+	}
+
+	private static String formatContactAddress(List<ContactAddressEmb> addresses) {
+		if (addresses == null || addresses.isEmpty()) {
+			return null;
+		}
+		return addresses.stream()
+				.filter(a -> a != null && a.getAddress() != null && !a.getAddress().isBlank())
+				.map(a -> a.getAddress().trim())
+				.findFirst()
+				.orElse(null);
 	}
 }

@@ -1,12 +1,14 @@
-import { Component, Input, OnInit, inject } from '@angular/core';
+import { Component, Input, OnInit, OnChanges, OnDestroy, SimpleChanges, ChangeDetectorRef, inject } from '@angular/core';
 import { CommonModule, Location } from '@angular/common';
 import { ActivatedRoute, Router, RouterModule } from '@angular/router';
 import { ButtonModule } from 'primeng/button';
 import { TagModule } from 'primeng/tag';
 import { TooltipModule } from 'primeng/tooltip';
 import { TableModule } from 'primeng/table';
+import { SkeletonModule } from 'primeng/skeleton';
 import { InvoiceService } from '../../../../shared/services/invoice-service';
-import { InvoiceDetailResponse } from '../../../../shared/models/invoice';
+import { OrganizationService } from '../../../../shared/services/organization-service';
+import { InvoiceDetailResponse, InvoiceLogoMode } from '../../../../shared/models/invoice';
 
 export interface InvoicePreviewLineItem {
   item?: string;
@@ -23,13 +25,17 @@ export interface InvoicePreviewData {
   id?: string;
   invoiceNumber: string;
   organizationName: string;
+  organizationLegalName?: string;
   organizationEmail?: string;
   organizationPhone?: string;
+  organizationWebsite?: string;
   organizationAddress?: string;
   organizationTaxNumber?: string;
   type: string; // 'CUSTOMER_INVOICE' | 'SUPPLIER_INVOICE'
   typeName?: string;
   contactName: string;
+  contactFirstName?: string;
+  contactLastName?: string;
   contactEmail?: string;
   contactPhone?: string;
   contactAddress?: string;
@@ -47,12 +53,61 @@ export interface InvoicePreviewData {
   totalTax: number;
   grandTotal: number;
   notes?: string;
+  logoMode?: InvoiceLogoMode;
+  customLogo?: string | null;
+  organizationLogoUrl?: string | null;
   bankDetails?: {
     bankName: string;
     accountName: string;
     accountNumber: string;
     routingNumber?: string;
     swiftBic?: string;
+  };
+}
+
+export function mapInvoiceDetailToPreviewData(d: InvoiceDetailResponse): InvoicePreviewData {
+  return {
+    id: d.id,
+    invoiceNumber: d.invoiceNumber,
+    organizationName: d.organizationName || 'Current Organization',
+    organizationLegalName: d.organizationLegalName,
+    organizationEmail: d.organizationEmail,
+    organizationPhone: d.organizationPhone,
+    organizationWebsite: d.organizationWebsite,
+    organizationAddress: d.organizationAddress,
+    organizationTaxNumber: d.organizationTaxNumber,
+    type: d.type === 'CUSTOMER' ? 'CUSTOMER_INVOICE' : 'SUPPLIER_INVOICE',
+    typeName: d.typeName,
+    contactName: d.contactName,
+    contactFirstName: d.contactFirstName,
+    contactLastName: d.contactLastName,
+    contactEmail: d.contactEmail,
+    contactPhone: d.contactPhone,
+    contactAddress: d.contactAddress,
+    contactAccountNumber: d.contactAccountNumber,
+    contactTypeInitials: d.contactTypeInitials,
+    date: d.date,
+    dueDate: d.dueDate,
+    lineAmountTypes: (d.lineAmountTypes as any) || 'EXCLUSIVE',
+    status: d.status,
+    reference: d.reference,
+    currencySymbol: '$',
+    lineItems: (d.lineItems || []).map((li: any) => ({
+      item: li.itemName || li.itemCode || li.description,
+      description: li.description,
+      account: li.accountCode,
+      quantity: li.quantity,
+      price: li.unitAmount,
+      discount: li.discountRate || 0,
+      taxRate: 15,
+      amount: li.total || li.lineAmount
+    })),
+    subTotal: d.subTotal || 0,
+    totalTax: Number(d.totalTax) || 0,
+    grandTotal: Number(d.grandTotal) || 0,
+    notes: d.note?.trim() || 'Payment is due within agreed terms. Please quote invoice number upon remittance.',
+    logoMode: d.logoMode || 'MERRA',
+    customLogo: d.customLogo || null
   };
 }
 
@@ -65,19 +120,27 @@ export interface InvoicePreviewData {
     ButtonModule,
     TagModule,
     TooltipModule,
-    TableModule
+    TableModule,
+    SkeletonModule
   ],
   templateUrl: './invoice-preview.html',
   styleUrl: './invoice-preview.scss',
 })
-export class InvoicePreview implements OnInit {
+export class InvoicePreview implements OnInit, OnChanges, OnDestroy {
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
   private readonly location = inject(Location);
   private readonly invoiceService = inject(InvoiceService);
+  private readonly organizationService = inject(OrganizationService);
+  private readonly cdr = inject(ChangeDetectorRef);
 
   @Input() invoice?: InvoicePreviewData;
   @Input() isModal = false;
+  @Input() isLoading = false;
+
+  private fetchedOrgLogoUrl: string | null = null;
+  private hasAttemptedOrgLogoFetch = false;
+  readonly skeletonRows = [1, 2, 3];
 
   readonly defaultSampleInvoice: InvoicePreviewData = {
     id: 'inv-preview-default',
@@ -148,7 +211,8 @@ export class InvoicePreview implements OnInit {
   };
 
   ngOnInit(): void {
-    if (this.invoice) {
+    if (this.invoice || this.isModal) {
+      this.ensureOrganizationLogoLoaded();
       return;
     }
 
@@ -156,59 +220,29 @@ export class InvoicePreview implements OnInit {
     const navState = history.state?.invoiceData as InvoicePreviewData | undefined;
     if (navState) {
       this.invoice = navState;
+      this.ensureOrganizationLogoLoaded();
       return;
     }
 
     // Check route parameter :id
     const invoiceId = this.route.snapshot.paramMap.get('id');
     if (invoiceId) {
+      this.isLoading = true;
       this.invoiceService.getInvoiceById(invoiceId).subscribe({
         next: (res) => {
+          this.isLoading = false;
           if (res.success && res.data) {
-            const d = res.data;
-            this.invoice = {
-              id: d.id,
-              invoiceNumber: d.invoiceNumber,
-              organizationName: d.organizationName || 'Current Organization',
-              organizationEmail: d.organizationEmail,
-              organizationPhone: d.organizationPhone,
-              organizationAddress: d.organizationAddress,
-              organizationTaxNumber: d.organizationTaxNumber,
-              type: d.type === 'CUSTOMER' ? 'CUSTOMER_INVOICE' : 'SUPPLIER_INVOICE',
-              typeName: d.typeName,
-              contactName: d.contactName,
-              contactEmail: d.contactEmail,
-              contactPhone: d.contactPhone,
-              contactAddress: d.contactAddress,
-              contactAccountNumber: d.contactAccountNumber,
-              contactTypeInitials: d.contactTypeInitials,
-              date: d.date,
-              dueDate: d.dueDate,
-              lineAmountTypes: (d.lineAmountTypes as any) || 'EXCLUSIVE',
-              status: d.status,
-              reference: d.reference,
-              currencySymbol: '$',
-              lineItems: (d.lineItems || []).map((li: any) => ({
-                item: li.description,
-                description: li.description,
-                account: li.accountCode,
-                quantity: li.quantity,
-                price: li.unitAmount,
-                discount: li.discountRate || 0,
-                taxRate: 15,
-                amount: li.total || li.lineAmount
-              })),
-              subTotal: d.subTotal || 0,
-              totalTax: Number(d.totalTax) || 0,
-              grandTotal: Number(d.grandTotal) || 0,
-              notes: 'Payment is due within agreed terms. Please quote invoice number upon remittance.'
-            };
+            this.invoice = mapInvoiceDetailToPreviewData(res.data);
           } else {
             this.invoice = this.findFallbackInvoiceById(invoiceId);
           }
+          this.ensureOrganizationLogoLoaded();
+          this.cdr.markForCheck();
         },
         error: () => {
+          this.isLoading = false;
           this.invoice = this.findFallbackInvoiceById(invoiceId);
+          this.cdr.markForCheck();
         }
       });
       return;
@@ -216,6 +250,61 @@ export class InvoicePreview implements OnInit {
 
     // Fallback to rich default invoice
     this.invoice = { ...this.defaultSampleInvoice };
+  }
+
+  ngOnChanges(changes: SimpleChanges): void {
+    if (changes['invoice']) {
+      this.ensureOrganizationLogoLoaded();
+    }
+  }
+
+  ngOnDestroy(): void {
+    if (this.fetchedOrgLogoUrl) {
+      URL.revokeObjectURL(this.fetchedOrgLogoUrl);
+      this.fetchedOrgLogoUrl = null;
+    }
+  }
+
+  private ensureOrganizationLogoLoaded(): void {
+    if (
+      this.invoice?.logoMode === 'ORGANIZATION' &&
+      !this.invoice.organizationLogoUrl &&
+      !this.fetchedOrgLogoUrl &&
+      !this.hasAttemptedOrgLogoFetch
+    ) {
+      this.hasAttemptedOrgLogoFetch = true;
+      this.organizationService.getProfileImage().subscribe({
+        next: (blob) => {
+          if (blob && blob.size > 0) {
+            this.fetchedOrgLogoUrl = URL.createObjectURL(blob);
+            this.cdr.markForCheck();
+          }
+        },
+        error: () => {
+          // 404 means organization has no profile image
+        },
+      });
+    }
+  }
+
+  get resolvedLogoUrl(): string | null {
+    const mode = this.invoice?.logoMode || 'MERRA';
+    switch (mode) {
+      case 'NONE':
+        return null;
+      case 'CUSTOM':
+        return this.invoice?.customLogo || null;
+      case 'ORGANIZATION':
+        return this.invoice?.organizationLogoUrl || this.fetchedOrgLogoUrl || null;
+      case 'MERRA':
+      default:
+        return 'merra-logo.svg';
+    }
+  }
+
+  get isCustomOrOrgLogo(): boolean {
+    const mode = this.invoice?.logoMode || 'MERRA';
+    return mode === 'ORGANIZATION' || mode === 'CUSTOM';
   }
 
   private findFallbackInvoiceById(id: string): InvoicePreviewData {
@@ -278,6 +367,19 @@ export class InvoicePreview implements OnInit {
       month: 'short',
       day: 'numeric'
     });
+  }
+
+  get showOrganizationLegalName(): boolean {
+    const display = (this.invoice?.organizationName || '').trim().toLowerCase();
+    const legal = (this.invoice?.organizationLegalName || '').trim().toLowerCase();
+    return Boolean(legal && display && legal !== display);
+  }
+
+  get contactFullName(): string | null {
+    const parts = [this.invoice?.contactFirstName, this.invoice?.contactLastName]
+      .map((p) => (p || '').trim())
+      .filter(Boolean);
+    return parts.length > 0 ? parts.join(' ') : null;
   }
 }
 

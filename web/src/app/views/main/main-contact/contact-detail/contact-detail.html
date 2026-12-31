@@ -57,6 +57,30 @@
       </div>
     </div>
   } @else if (contact) {
+    <!-- Missing Account Number Alert -->
+    @if (!contact.accountNumber?.trim() && !isEditing) {
+      <div class="missing-account-alert" role="alert">
+        <div class="alert-main">
+          <span class="alert-icon">
+            <i class="pi pi-exclamation-triangle"></i>
+          </span>
+          <div class="alert-text">
+            <div class="alert-title">Account number is missing</div>
+            <p class="alert-message">
+              This contact doesn't have an account number yet. Edit this contact to add one for easier tracking and invoice matching.
+            </p>
+          </div>
+        </div>
+        <p-button
+          label="Add Account Number"
+          icon="pi pi-pencil"
+          severity="warn"
+          [outlined]="true"
+          [size]="'small'"
+          (click)="startEditing()"></p-button>
+      </div>
+    }
+
     <!-- Header Banner -->
     <div class="detail-header-card" [class.editing-banner]="isEditing">
       <div class="header-main">
@@ -67,11 +91,6 @@
         <div class="header-info">
           <div class="title-row">
             <h1 class="contact-title">{{ contact.name }}</h1>
-            <p-tag
-              [value]="contact.contactStatus"
-              [severity]="getStatusSeverity(contact.contactStatus)"
-              [rounded]="false"
-              class="status-tag"></p-tag>
             @if (isEditing) {
               <span class="mode-indicator-pill">Editing</span>
             }
@@ -299,6 +318,20 @@
                   [size]="'small'"
                   styleClass="w-full"></p-select>
               </div>
+
+              @if (editForm.get('isCustomer')?.value && canManageInvoiceReminders) {
+                <div class="form-field-wrapper">
+                  <div class="checkbox-option">
+                    <p-checkbox
+                      formControlName="excludeFromInvoiceReminders"
+                      [binary]="true"
+                      inputId="edit-exclude-reminders"></p-checkbox>
+                    <label for="edit-exclude-reminders" class="checkbox-label">
+                      Exclude from automated invoice reminders
+                    </label>
+                  </div>
+                </div>
+              }
             } @else {
               <!-- View mode display -->
               <div class="info-row">
@@ -345,6 +378,18 @@
                     [rounded]="false"></p-tag>
                 </span>
               </div>
+
+              @if (contact.isCustomer) {
+                <div class="info-row">
+                  <span class="info-label">Invoice Reminders</span>
+                  <span class="info-value">
+                    <p-tag
+                      [value]="contact.excludeFromInvoiceReminders ? 'Excluded' : 'Included'"
+                      [severity]="contact.excludeFromInvoiceReminders ? 'warn' : 'success'"
+                      [rounded]="false"></p-tag>
+                  </span>
+                </div>
+              }
             }
           </div>
         </div>
@@ -401,6 +446,22 @@
                   <small class="field-error">Please enter a valid email address</small>
                 }
               </div>
+
+              <div class="form-field-wrapper">
+                <label class="field-label" for="edit-cc-email">CC Email (Optional)</label>
+                <input
+                  id="edit-cc-email"
+                  pInputText
+                  [pSize]="'small'"
+                  type="email"
+                  formControlName="ccEmail"
+                  placeholder="e.g. billing@acme.com"
+                  class="w-full"
+                  [class.ng-invalid]="editForm.get('ccEmail')?.invalid && editForm.get('ccEmail')?.touched" />
+                @if (editForm.get('ccEmail')?.invalid && editForm.get('ccEmail')?.touched) {
+                  <small class="field-error">Please enter a valid CC email address</small>
+                }
+              </div>
             } @else {
               <!-- View mode display -->
               <div class="info-row">
@@ -430,6 +491,27 @@
                       class="copy-btn"
                       (click)="copyToClipboard(contact.emailAddress, 'Email address')"
                       pTooltip="Copy email"
+                      tooltipPosition="top">
+                      <i class="pi pi-copy"></i>
+                    </button>
+                  } @else {
+                    <span class="text-muted">—</span>
+                  }
+                </span>
+              </div>
+
+              <div class="info-row">
+                <span class="info-label">CC Email</span>
+                <span class="info-value">
+                  @if (contact.ccEmail) {
+                    <a [href]="'mailto:' + contact.ccEmail" class="email-value-link">
+                      {{ contact.ccEmail }}
+                    </a>
+                    <button
+                      type="button"
+                      class="copy-btn"
+                      (click)="copyToClipboard(contact.ccEmail, 'CC email')"
+                      pTooltip="Copy CC email"
                       tooltipPosition="top">
                       <i class="pi pi-copy"></i>
                     </button>
@@ -521,7 +603,165 @@
           </div>
         </div>
 
-        <!-- Card 4: Metadata & Audit -->
+        <!-- Card 4: Payment Terms -->
+        <div class="detail-card payment-terms-detail-card">
+          <div class="card-header">
+            <div class="card-title-group">
+              <i class="pi pi-receipt card-icon"></i>
+              <div>
+                <h2 class="card-title">Payment Terms</h2>
+                <p class="card-subtitle">Contact-specific due date overrides (falls back to organization defaults)</p>
+              </div>
+            </div>
+          </div>
+
+          <div class="card-body">
+            @if (isEditing) {
+              @if (!editForm.get('isCustomer')?.value && !editForm.get('isSupplier')?.value) {
+                <p class="text-muted">Select Customer or Supplier in Primary Details to configure payment terms.</p>
+              } @else {
+                <app-payment-terms-reminder [compact]="true"></app-payment-terms-reminder>
+                @if (editForm.get('isCustomer')?.value) {
+                  <div class="contact-term-edit-block">
+                    <div class="term-block-header">
+                      <div>
+                        <span class="term-scope-badge sales">Sales Invoices (AR)</span>
+                        <span class="term-org-hint">Org default: <strong>{{ orgSalesDefaultSummary }}</strong></span>
+                      </div>
+                      @if (salesTermType || salesTermDay !== null) {
+                        <button type="button" class="term-reset-btn" (click)="clearSalesPaymentTerm()">
+                          <i class="pi pi-times"></i> Use org default
+                        </button>
+                      }
+                    </div>
+                    <div class="term-edit-row">
+                      <div class="form-field-wrapper">
+                        <label class="field-label" for="edit-contact-sales-type">Term Type</label>
+                        <p-select
+                          inputId="edit-contact-sales-type"
+                          [ngModel]="salesTermType"
+                          [ngModelOptions]="{ standalone: true }"
+                          (ngModelChange)="onSalesTermTypeChange($event)"
+                          [options]="paymentTermTypeOptions"
+                          optionLabel="label"
+                          optionValue="value"
+                          [showClear]="true"
+                          placeholder="Use organization default"
+                          [size]="'small'"
+                          styleClass="w-full"
+                          appendTo="body"></p-select>
+                      </div>
+                      <div class="form-field-wrapper">
+                        <label class="field-label" for="edit-contact-sales-day">{{ salesDayLabel }}</label>
+                        <input
+                          id="edit-contact-sales-day"
+                          pInputText
+                          [pSize]="'small'"
+                          type="number"
+                          [min]="salesDayBounds.min"
+                          [max]="salesDayBounds.max"
+                          [disabled]="!salesTermType"
+                          [placeholder]="salesDayPlaceholder"
+                          [(ngModel)]="salesTermDay"
+                          [ngModelOptions]="{ standalone: true }"
+                          class="w-full" />
+                      </div>
+                    </div>
+                    @if (salesPaymentTermError) {
+                      <small class="field-error">{{ salesPaymentTermError }}</small>
+                    } @else if (salesTermPreview) {
+                      <small class="term-preview-chip"><i class="pi pi-calendar-clock"></i> {{ salesTermPreview }}</small>
+                    }
+                  </div>
+                }
+
+                @if (editForm.get('isSupplier')?.value) {
+                  <div class="contact-term-edit-block">
+                    <div class="term-block-header">
+                      <div>
+                        <span class="term-scope-badge bills">Supplier Bills (AP)</span>
+                        <span class="term-org-hint">Org default: <strong>{{ orgBillsDefaultSummary }}</strong></span>
+                      </div>
+                      @if (billsTermType || billsTermDay !== null) {
+                        <button type="button" class="term-reset-btn" (click)="clearBillsPaymentTerm()">
+                          <i class="pi pi-times"></i> Use org default
+                        </button>
+                      }
+                    </div>
+                    <div class="term-edit-row">
+                      <div class="form-field-wrapper">
+                        <label class="field-label" for="edit-contact-bills-type">Term Type</label>
+                        <p-select
+                          inputId="edit-contact-bills-type"
+                          [ngModel]="billsTermType"
+                          [ngModelOptions]="{ standalone: true }"
+                          (ngModelChange)="onBillsTermTypeChange($event)"
+                          [options]="paymentTermTypeOptions"
+                          optionLabel="label"
+                          optionValue="value"
+                          [showClear]="true"
+                          placeholder="Use organization default"
+                          [size]="'small'"
+                          styleClass="w-full"
+                          appendTo="body"></p-select>
+                      </div>
+                      <div class="form-field-wrapper">
+                        <label class="field-label" for="edit-contact-bills-day">{{ billsDayLabel }}</label>
+                        <input
+                          id="edit-contact-bills-day"
+                          pInputText
+                          [pSize]="'small'"
+                          type="number"
+                          [min]="billsDayBounds.min"
+                          [max]="billsDayBounds.max"
+                          [disabled]="!billsTermType"
+                          [placeholder]="billsDayPlaceholder"
+                          [(ngModel)]="billsTermDay"
+                          [ngModelOptions]="{ standalone: true }"
+                          class="w-full" />
+                      </div>
+                    </div>
+                    @if (billsPaymentTermError) {
+                      <small class="field-error">{{ billsPaymentTermError }}</small>
+                    } @else if (billsTermPreview) {
+                      <small class="term-preview-chip"><i class="pi pi-calendar-clock"></i> {{ billsTermPreview }}</small>
+                    }
+                  </div>
+                }
+              }
+            } @else {
+              @if (contact.isCustomer) {
+                <div class="info-row">
+                  <span class="info-label">Sales Invoices (AR)</span>
+                  <span class="info-value term-value-wrap">
+                    <span class="font-medium">{{ effectiveSalesTermsLabel }}</span>
+                    <span class="term-source-pill" [class.is-custom]="hasCustomSalesTerms">
+                      {{ hasCustomSalesTerms ? 'Custom' : 'Org Default' }}
+                    </span>
+                  </span>
+                </div>
+              }
+
+              @if (contact.isSupplier) {
+                <div class="info-row">
+                  <span class="info-label">Supplier Bills (AP)</span>
+                  <span class="info-value term-value-wrap">
+                    <span class="font-medium">{{ effectiveBillsTermsLabel }}</span>
+                    <span class="term-source-pill" [class.is-custom]="hasCustomBillsTerms">
+                      {{ hasCustomBillsTerms ? 'Custom' : 'Org Default' }}
+                    </span>
+                  </span>
+                </div>
+              }
+
+              @if (!contact.isCustomer && !contact.isSupplier) {
+                <p class="text-muted">No customer or supplier relationship assigned.</p>
+              }
+            }
+          </div>
+        </div>
+
+        <!-- Card 5: Metadata & Audit -->
         <div class="detail-card">
           <div class="card-header">
             <div class="card-title-group">

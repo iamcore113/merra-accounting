@@ -6,7 +6,6 @@ import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
-import java.util.Set;
 import java.util.UUID;
 
 import org.merra.dto.JournalResponse;
@@ -15,9 +14,9 @@ import org.merra.entities.Contact;
 import org.merra.entities.Invoice;
 import org.merra.entities.Journal;
 import org.merra.entities.JournalLine;
-import org.merra.entities.LineItem;
 import org.merra.entities.Organization;
 import org.merra.entities.embedded.AccountDetailEmb;
+import org.merra.entities.embedded.InvoiceLineItemEmb;
 import org.merra.entities.embedded.JournalTotalAmountEntryEmb;
 import org.merra.entities.embedded.LineItemByAccountCodeEmb;
 import org.merra.exceptions.OrganizationExceptions;
@@ -67,14 +66,14 @@ public class JournalService {
 	 */
 	@Transactional
 	public void entry(
-			@NotEmpty Set<LineItem> lineItems,
+			@NotEmpty List<InvoiceLineItemEmb> lineItems,
 			Organization org,
 			@NotNull Invoice findInvoiceById) {
 		if (findInvoiceById.getInvoiceId() != null && journalRepository.existsByInvoiceId(findInvoiceById.getInvoiceId())) {
 			return;
 		}
 
-		List<LineItemByAccountCodeEmb> lineItemsByAccountCode = LineItem.getLineItemByAccountCode(lineItems);
+		List<LineItemByAccountCodeEmb> lineItemsByAccountCode = InvoiceLineItemEmb.groupByAccountCode(lineItems);
 
 		Journal createJournal = new Journal();
 		createJournal.setOrganization(org);
@@ -147,7 +146,7 @@ public class JournalService {
 			BigDecimal netAccountAmount = BigDecimal.valueOf(sumLineAmount).setScale(2, RoundingMode.HALF_UP);
 
 			String lineDescription = lt.getLineItems().stream()
-					.map(LineItem::getDescription)
+					.map(InvoiceLineItemEmb::getDescription)
 					.filter(d -> d != null && !d.isBlank())
 					.distinct()
 					.reduce((a, b) -> a + "; " + b)
@@ -208,6 +207,78 @@ public class JournalService {
 		createJournal.setTotal(total);
 
 		journalRepository.save(createJournal);
+	}
+
+	/**
+	 * Posts a reversing double-entry journal when an authorised invoice is voided,
+	 * reversing its financial impact while preserving the original journal for audit history.
+	 *
+	 * @param invoice The voided invoice.
+	 */
+	@Transactional
+	public void reverseForVoid(@NotNull Invoice invoice) {
+		if (invoice.getInvoiceId() == null || invoice.getOrganization() == null) {
+			return;
+		}
+
+		List<Journal> existingJournals = journalRepository.findByInvoiceIdAndOrganizationId(
+				invoice.getInvoiceId(),
+				invoice.getOrganization().getId());
+
+		if (existingJournals == null || existingJournals.isEmpty()) {
+			return;
+		}
+
+		boolean alreadyReversed = existingJournals.stream()
+				.anyMatch(j -> j.getNarration() != null && j.getNarration().startsWith("Void Reversal"));
+		if (alreadyReversed) {
+			return;
+		}
+
+		Journal original = existingJournals.get(0);
+		if (original.getJournalLines() == null || original.getJournalLines().isEmpty()) {
+			return;
+		}
+
+		String invNum = invoice.getInvoiceNumber() != null ? invoice.getInvoiceNumber() : "Invoice";
+		String contactName = invoice.getContact() != null && invoice.getContact().getName() != null
+				? invoice.getContact().getName()
+				: "Contact";
+
+		Journal reversal = new Journal();
+		reversal.setOrganization(invoice.getOrganization());
+		reversal.setInvoice(invoice);
+		reversal.setJournalDate(LocalDate.now());
+		reversal.setNarration("Void Reversal — " + invNum + " — " + contactName);
+
+		List<JournalLine> reversedLines = new ArrayList<>();
+		for (JournalLine origLine : original.getJournalLines()) {
+			JournalLine revLine = new JournalLine();
+			revLine.setJournal(reversal);
+			revLine.setAccountDetails(origLine.getAccountDetails());
+			revLine.setDescription("Reversal: " + (origLine.getDescription() != null ? origLine.getDescription() : invNum));
+			// Swap debit and credit to reverse the accounting impact
+			revLine.setDebit(origLine.getCredit());
+			revLine.setCredit(origLine.getDebit());
+			reversedLines.add(revLine);
+		}
+
+		reversal.setJournalLines(reversedLines);
+
+		BigDecimal totalDebit = reversedLines.stream()
+				.filter(l -> l.getDebit() != null)
+				.map(JournalLine::getDebit)
+				.reduce(BigDecimal.ZERO, BigDecimal::add)
+				.setScale(2, RoundingMode.HALF_UP);
+
+		BigDecimal totalCredit = reversedLines.stream()
+				.filter(l -> l.getCredit() != null)
+				.map(JournalLine::getCredit)
+				.reduce(BigDecimal.ZERO, BigDecimal::add)
+				.setScale(2, RoundingMode.HALF_UP);
+
+		reversal.setTotal(new JournalTotalAmountEntryEmb(totalDebit, totalCredit));
+		journalRepository.save(reversal);
 	}
 
 	/**

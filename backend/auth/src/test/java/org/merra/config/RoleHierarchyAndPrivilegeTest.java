@@ -38,6 +38,10 @@ class RoleHierarchyAndPrivilegeTest {
 		assertTrue(auths.contains(OrganizationPrivilege.ORG_MEMBERS_MANAGE));
 		assertTrue(auths.contains(OrganizationPrivilege.ORG_INVITATIONS_MANAGE));
 		assertTrue(auths.contains(OrganizationPrivilege.ORG_NETWORK_KEY_MANAGE));
+		assertTrue(auths.contains(OrganizationPrivilege.ORG_INVOICE_REMINDERS_READ));
+		assertTrue(auths.contains(OrganizationPrivilege.ORG_INVOICE_REMINDERS_MANAGE));
+		assertTrue(auths.contains(OrganizationPrivilege.ORG_LINE_ITEMS_READ));
+		assertTrue(auths.contains(OrganizationPrivilege.ORG_LINE_ITEMS_MANAGE));
 		assertTrue(auths.contains(OrganizationPrivilege.ACCOUNT_WRITE));
 		assertTrue(auths.contains(OrganizationPrivilege.SALES_APPROVE));
 		assertTrue(auths.contains(OrganizationPrivilege.PURCHASES_APPROVE));
@@ -52,6 +56,10 @@ class RoleHierarchyAndPrivilegeTest {
 		assertTrue(auths.contains(OrganizationPrivilege.JOURNAL_WRITE));
 		assertTrue(auths.contains(OrganizationPrivilege.SALES_APPROVE));
 		assertTrue(auths.contains(OrganizationPrivilege.PURCHASES_APPROVE));
+		assertTrue(auths.contains(OrganizationPrivilege.ORG_INVOICE_REMINDERS_READ));
+		assertTrue(auths.contains(OrganizationPrivilege.ORG_INVOICE_REMINDERS_MANAGE));
+		assertTrue(auths.contains(OrganizationPrivilege.ORG_LINE_ITEMS_READ));
+		assertTrue(auths.contains(OrganizationPrivilege.ORG_LINE_ITEMS_MANAGE));
 
 		assertFalse(auths.contains(OrganizationPrivilege.ORG_SETTINGS_WRITE));
 		assertFalse(auths.contains(OrganizationPrivilege.ORG_MEMBERS_MANAGE));
@@ -69,6 +77,10 @@ class RoleHierarchyAndPrivilegeTest {
 		assertFalse(sales.contains(OrganizationPrivilege.PURCHASES_DRAFT));
 		assertFalse(sales.contains(OrganizationPrivilege.PURCHASES_APPROVE));
 		assertFalse(sales.contains(OrganizationPrivilege.CONTACT_SUPPLIER_WRITE));
+		assertFalse(sales.contains(OrganizationPrivilege.ORG_INVOICE_REMINDERS_READ));
+		assertFalse(sales.contains(OrganizationPrivilege.ORG_INVOICE_REMINDERS_MANAGE));
+		assertTrue(sales.contains(OrganizationPrivilege.ORG_LINE_ITEMS_READ));
+		assertFalse(sales.contains(OrganizationPrivilege.ORG_LINE_ITEMS_MANAGE));
 
 		Set<String> purchases = reachable(OrganizationRole.PURCHASES.toAuthority());
 		assertTrue(purchases.contains(OrganizationRole.VIEWER.toAuthority()));
@@ -78,6 +90,10 @@ class RoleHierarchyAndPrivilegeTest {
 		assertFalse(purchases.contains(OrganizationPrivilege.SALES_DRAFT));
 		assertFalse(purchases.contains(OrganizationPrivilege.SALES_APPROVE));
 		assertFalse(purchases.contains(OrganizationPrivilege.CONTACT_CUSTOMER_WRITE));
+		assertFalse(purchases.contains(OrganizationPrivilege.ORG_INVOICE_REMINDERS_READ));
+		assertFalse(purchases.contains(OrganizationPrivilege.ORG_INVOICE_REMINDERS_MANAGE));
+		assertTrue(purchases.contains(OrganizationPrivilege.ORG_LINE_ITEMS_READ));
+		assertFalse(purchases.contains(OrganizationPrivilege.ORG_LINE_ITEMS_MANAGE));
 	}
 
 	@Test
@@ -89,6 +105,10 @@ class RoleHierarchyAndPrivilegeTest {
 		assertTrue(auths.contains(OrganizationPrivilege.SALES_APPROVE));
 		assertTrue(auths.contains(OrganizationPrivilege.PURCHASES_APPROVE));
 		assertFalse(auths.contains(OrganizationPrivilege.ACCOUNT_WRITE));
+		assertFalse(auths.contains(OrganizationPrivilege.ORG_INVOICE_REMINDERS_READ));
+		assertFalse(auths.contains(OrganizationPrivilege.ORG_INVOICE_REMINDERS_MANAGE));
+		assertTrue(auths.contains(OrganizationPrivilege.ORG_LINE_ITEMS_READ));
+		assertFalse(auths.contains(OrganizationPrivilege.ORG_LINE_ITEMS_MANAGE));
 	}
 
 	@Test
@@ -112,6 +132,10 @@ class RoleHierarchyAndPrivilegeTest {
 		assertTrue(auths.contains(OrganizationPrivilege.PURCHASES_READ));
 		assertFalse(auths.contains(OrganizationPrivilege.SALES_DRAFT));
 		assertFalse(auths.contains(OrganizationPrivilege.PURCHASES_DRAFT));
+		assertFalse(auths.contains(OrganizationPrivilege.ORG_INVOICE_REMINDERS_READ));
+		assertFalse(auths.contains(OrganizationPrivilege.ORG_INVOICE_REMINDERS_MANAGE));
+		assertTrue(auths.contains(OrganizationPrivilege.ORG_LINE_ITEMS_READ));
+		assertFalse(auths.contains(OrganizationPrivilege.ORG_LINE_ITEMS_MANAGE));
 	}
 
 	@Test

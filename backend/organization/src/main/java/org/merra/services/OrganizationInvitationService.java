@@ -113,6 +113,7 @@ public class OrganizationInvitationService {
     private final JavaMailSender mailSender;
     private final PasswordEncoder passwordEncoder;
     private final UserAccountService userAccountService;
+    private final NotificationService notificationService;
 
     /**
      * Convenience constructor for creating {@code OrganizationInvitationService} without optional
@@ -133,7 +134,20 @@ public class OrganizationInvitationService {
             RedisTemplate<String, Object> redisTemplate,
             JavaMailSender mailSender) {
         this(networkKeyRepository, userWorkspaceStateRepository, organizationMembersRepository,
-                userAccountRepository, redisTemplate, mailSender, null, null);
+                userAccountRepository, redisTemplate, mailSender, null, null, null);
+    }
+
+    public OrganizationInvitationService(
+            OrganizationNetworkKeyRepository networkKeyRepository,
+            UserWorkspaceStateRepository userWorkspaceStateRepository,
+            OrganizationMembersRepository organizationMembersRepository,
+            UserAccountRepository userAccountRepository,
+            RedisTemplate<String, Object> redisTemplate,
+            JavaMailSender mailSender,
+            PasswordEncoder passwordEncoder,
+            UserAccountService userAccountService) {
+        this(networkKeyRepository, userWorkspaceStateRepository, organizationMembersRepository,
+                userAccountRepository, redisTemplate, mailSender, passwordEncoder, userAccountService, null);
     }
 
     /**
@@ -147,6 +161,7 @@ public class OrganizationInvitationService {
      * @param mailSender                    optional mail sender for sending invitation emails
      * @param passwordEncoder               optional password encoder used during invitee registration
      * @param userAccountService            optional service for initializing settings on newly registered accounts
+     * @param notificationService           optional service for emitting user-level invitation notifications
      */
     @Autowired
     public OrganizationInvitationService(
@@ -157,7 +172,8 @@ public class OrganizationInvitationService {
             RedisTemplate<String, Object> redisTemplate,
             @Autowired(required = false) JavaMailSender mailSender,
             @Autowired(required = false) PasswordEncoder passwordEncoder,
-            @Autowired(required = false) UserAccountService userAccountService) {
+            @Autowired(required = false) UserAccountService userAccountService,
+            @Autowired(required = false) NotificationService notificationService) {
         this.networkKeyRepository = networkKeyRepository;
         this.userWorkspaceStateRepository = userWorkspaceStateRepository;
         this.organizationMembersRepository = organizationMembersRepository;
@@ -166,6 +182,7 @@ public class OrganizationInvitationService {
         this.mailSender = mailSender;
         this.passwordEncoder = passwordEncoder;
         this.userAccountService = userAccountService;
+        this.notificationService = notificationService;
     }
 
     /**
@@ -254,6 +271,17 @@ public class OrganizationInvitationService {
                     invitationLink,
                     token
             );
+        }
+
+        if (notificationService != null) {
+            userAccountRepository.findUserByEmailIgnoreCase(normalizedEmail)
+                    .ifPresent(invitee -> notificationService.notifyUserInvitation(
+                            invitee,
+                            currentOrg.getId(),
+                            currentOrg.getDisplayName(),
+                            normalizedRole,
+                            saved.getId()
+                    ));
         }
 
         return toInvitationResponse(saved, currentOrg, savedMember, invitationLink, emailSent);

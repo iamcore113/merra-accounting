@@ -1,0 +1,694 @@
+<section class="import-invoices-page">
+  <!-- Breadcrumbs -->
+  <div class="header-breadcrumb">
+    <a routerLink="/main/invoice" class="breadcrumb-link">Invoices</a>
+    <span class="breadcrumb-separator">/</span>
+    <span class="breadcrumb-active">Import Invoices</span>
+  </div>
+
+  <!-- Header -->
+  <div class="header-action-row">
+    <div class="header-left">
+      <h1 class="page-title">Import Invoices</h1>
+      <p class="page-subtitle">
+        Upload an Excel (.xlsx, .xls) or CSV file to bulk import customer or supplier invoices.
+      </p>
+    </div>
+    <div class="header-right">
+      <p-button
+        label="Download Template"
+        icon="pi pi-download"
+        [outlined]="true"
+        [size]="'small'"
+        [loading]="isDownloadingTemplate"
+        (click)="downloadTemplate()"></p-button>
+      <p-button
+        label="Back to Invoices"
+        icon="pi pi-arrow-left"
+        severity="secondary"
+        [text]="true"
+        [size]="'small'"
+        (click)="goToInvoices()"></p-button>
+    </div>
+  </div>
+
+  <!-- Completion Summary -->
+  @if (commitResult) {
+    <div class="import-card completion-card">
+      <div class="completion-header">
+        <span class="completion-icon">
+          <i class="pi pi-check-circle"></i>
+        </span>
+        <div>
+          <h2 class="completion-title">Invoice Import Complete</h2>
+          <p class="completion-subtitle">
+            Processed {{ commitResult.results.length }} selected row{{ commitResult.results.length === 1 ? '' : 's' }}.
+          </p>
+        </div>
+      </div>
+
+      <div class="kpi-strip">
+        <div class="kpi-pill kpi-success">
+          <span class="kpi-label">Imported</span>
+          <span class="kpi-value">{{ commitResult.importedCount }}</span>
+        </div>
+        <div class="kpi-pill kpi-warn">
+          <span class="kpi-label">Skipped</span>
+          <span class="kpi-value">{{ commitResult.skippedCount }}</span>
+        </div>
+        <div class="kpi-pill kpi-danger">
+          <span class="kpi-label">Failed</span>
+          <span class="kpi-value">{{ commitResult.failedCount }}</span>
+        </div>
+      </div>
+
+      <p-table
+        [value]="commitResult.results"
+        [size]="'small'"
+        [paginator]="commitResult.results.length > 10"
+        [rows]="10"
+        styleClass="p-datatable-sm results-table"
+        responsiveLayout="scroll">
+        <ng-template #header>
+          <tr>
+            <th style="width: 4.5rem">Row</th>
+            <th>Invoice #</th>
+            <th style="width: 7rem">Type</th>
+            <th>Contact</th>
+            <th style="width: 7.5rem">Outcome</th>
+            <th>Details</th>
+          </tr>
+        </ng-template>
+        <ng-template #body let-item>
+          <tr>
+            <td class="font-mono">#{{ item.rowNumber }}</td>
+            <td class="font-mono">{{ item.invoiceNumber || 'Auto' }}</td>
+            <td>
+              <p-tag
+                [value]="getTypeLabel(item.invoiceType)"
+                [severity]="getTypeSeverity(item.invoiceType)"
+                [rounded]="false"></p-tag>
+            </td>
+            <td class="font-medium">{{ item.contact || '—' }}</td>
+            <td>
+              <p-tag [value]="item.outcome" [severity]="getRowStatusSeverity(item.outcome)" [rounded]="false"></p-tag>
+            </td>
+            <td class="text-muted">{{ item.message }}</td>
+          </tr>
+        </ng-template>
+      </p-table>
+
+      <div class="step-footer">
+        <p-button
+          label="Import Another File"
+          icon="pi pi-upload"
+          [outlined]="true"
+          [size]="'small'"
+          (click)="clearFile()"></p-button>
+        <p-button
+          label="View All Invoices"
+          icon="pi pi-receipt"
+          [size]="'small'"
+          (click)="goToInvoices()"></p-button>
+      </div>
+    </div>
+  } @else {
+    <div class="import-card">
+      <p-stepper [(value)]="activeStep" [linear]="true" class="import-stepper">
+        <p-step-list>
+          <p-step [value]="1">1. Upload File</p-step>
+          <p-step [value]="2">2. Map Fields</p-step>
+          <p-step [value]="3">3. Review &amp; Import</p-step>
+        </p-step-list>
+
+        <p-step-panels>
+          <!-- STEP 1: UPLOAD FILE -->
+          <p-step-panel [value]="1">
+            <ng-template #content>
+              <div class="step-body">
+                <div
+                  class="dropzone"
+                  [class.dragging]="isDragging"
+                  [class.has-file]="!!parseResult"
+                  (dragover)="onDragOver($event)"
+                  (dragleave)="onDragLeave($event)"
+                  (drop)="onDrop($event)"
+                  (click)="fileInput.click()">
+                  <input
+                    #fileInput
+                    type="file"
+                    accept=".xlsx,.xls,.csv"
+                    class="hidden-file-input"
+                    (change)="onFileInputChange($event)" />
+                  <div class="dropzone-content">
+                    <span class="dropzone-icon">
+                      <i class="pi" [ngClass]="isParsing ? 'pi-spin pi-spinner' : 'pi-cloud-upload'"></i>
+                    </span>
+                    <h3 class="dropzone-title">
+                      {{ isParsing ? 'Parsing spreadsheet...' : 'Drop your spreadsheet here, or click to browse' }}
+                    </h3>
+                    <p class="dropzone-subtitle">
+                      Supports <strong>.xlsx</strong>, <strong>.xls</strong>, and <strong>.csv</strong> &bull; Max 5 MB &bull; Up to 1,000 rows
+                    </p>
+                  </div>
+                </div>
+
+                @if (uploadError) {
+                  <div class="alert-banner alert-error">
+                    <i class="pi pi-exclamation-triangle"></i>
+                    <span>{{ uploadError }}</span>
+                  </div>
+                }
+
+                @if (selectedFile && parseResult) {
+                  <div class="file-summary-card">
+                    <div class="file-meta">
+                      <span class="file-badge">{{ parseResult.fileType }}</span>
+                      <div>
+                        <div class="file-name">{{ parseResult.fileName }}</div>
+                        <div class="file-stats">
+                          {{ formatFileSize(selectedFile.size) }} &bull;
+                          {{ parseResult.totalRows }} data row{{ parseResult.totalRows === 1 ? '' : 's' }} detected &bull;
+                          {{ parseResult.columns.length }} column{{ parseResult.columns.length === 1 ? '' : 's' }}
+                        </div>
+                      </div>
+                    </div>
+
+                    <div class="file-controls">
+                      @if (parseResult.sheetNames.length > 1) {
+                        <div class="control-group">
+                          <label for="sheet-select">Worksheet</label>
+                          <p-select
+                            inputId="sheet-select"
+                            [options]="sheetOptions"
+                            [(ngModel)]="selectedSheetName"
+                            optionLabel="label"
+                            optionValue="value"
+                            size="small"
+                            (onChange)="onSheetOrHeaderChange()"></p-select>
+                        </div>
+                      }
+
+                      <div class="control-group">
+                        <label for="header-row-input">Header Row</label>
+                        <p-inputnumber
+                          inputId="header-row-input"
+                          [(ngModel)]="headerRowIndex"
+                          [min]="1"
+                          [max]="20"
+                          [showButtons]="true"
+                          size="small"
+                          (onInput)="onSheetOrHeaderChange()"></p-inputnumber>
+                      </div>
+
+                      <p-button
+                        icon="pi pi-times"
+                        severity="secondary"
+                        [text]="true"
+                        [rounded]="true"
+                        pTooltip="Remove file"
+                        (click)="clearFile()"></p-button>
+                    </div>
+                  </div>
+
+                  @if (parseResult.truncated) {
+                    <div class="alert-banner alert-warn">
+                      <i class="pi pi-info-circle"></i>
+                      <span>
+                        Your file has {{ parseResult.totalRows }} rows. Only the first {{ parseResult.maxRows }} rows are loaded for this import batch.
+                      </span>
+                    </div>
+                  }
+                }
+
+                <div class="step-footer">
+                  <span></span>
+                  <p-button
+                    label="Continue to Field Mapping"
+                    icon="pi pi-arrow-right"
+                    iconPos="right"
+                    [size]="'small'"
+                    [disabled]="!parseResult || isParsing || parseResult.rows.length === 0"
+                    (click)="activeStep = 2"></p-button>
+                </div>
+              </div>
+            </ng-template>
+          </p-step-panel>
+
+          <!-- STEP 2: MAP FIELDS -->
+          <p-step-panel [value]="2">
+            <ng-template #content>
+              <div class="step-body">
+                <div class="defaults-panel">
+                  <div class="default-field">
+                    <label for="default-type">Default Invoice Type</label>
+                    <p-select
+                      inputId="default-type"
+                      [options]="invoiceTypeOptions"
+                      [(ngModel)]="defaultInvoiceType"
+                      optionLabel="label"
+                      optionValue="value"
+                      size="small"
+                      [style]="{ width: '100%' }"></p-select>
+                  </div>
+
+                  <div class="default-field">
+                    <label for="default-status">Default Status</label>
+                    <p-select
+                      inputId="default-status"
+                      [options]="statusOptions"
+                      [(ngModel)]="defaultStatus"
+                      optionLabel="label"
+                      optionValue="value"
+                      size="small"
+                      [style]="{ width: '100%' }"></p-select>
+                  </div>
+
+                  <div class="default-field">
+                    <label for="default-tax-mode">Default Tax Mode</label>
+                    <p-select
+                      inputId="default-tax-mode"
+                      [options]="lineAmountTypeOptions"
+                      [(ngModel)]="defaultLineAmountType"
+                      optionLabel="label"
+                      optionValue="value"
+                      size="small"
+                      [style]="{ width: '100%' }"></p-select>
+                  </div>
+
+                  <div class="default-field">
+                    <label for="default-account">Default Account Code</label>
+                    <input
+                      id="default-account"
+                      pInputText
+                      pSize="small"
+                      [(ngModel)]="defaultAccountCode"
+                      placeholder="e.g. 200 or 400 (if unmapped)" />
+                  </div>
+
+                  <div class="default-field">
+                    <label for="duplicate-strategy">Duplicate Handling</label>
+                    <p-select
+                      inputId="duplicate-strategy"
+                      [options]="duplicateStrategyOptions"
+                      [(ngModel)]="duplicateStrategy"
+                      optionLabel="label"
+                      optionValue="value"
+                      size="small"
+                      [style]="{ width: '100%' }"></p-select>
+                  </div>
+                </div>
+
+                <div class="mapping-table-wrap">
+                  <table class="mapping-table">
+                    <thead>
+                      <tr>
+                        <th style="width: 24%">MERRA Field</th>
+                        <th style="width: 28%">Spreadsheet Column</th>
+                        <th style="width: 14%">Status</th>
+                        <th>Sample Values</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      @for (field of targetFields; track field.key) {
+                        <tr>
+                          <td>
+                            <div class="field-label-row">
+                              <span class="field-name">{{ field.label }}</span>
+                              @if (field.required) {
+                                <span class="required-pill">Required</span>
+                              }
+                            </div>
+                            <div class="field-desc">{{ field.description }}</div>
+                          </td>
+                          <td>
+                            <p-select
+                              [options]="columnOptions"
+                              [(ngModel)]="fieldMappings[field.key]"
+                              optionLabel="label"
+                              optionValue="value"
+                              size="small"
+                              [style]="{ width: '100%' }"
+                              (onChange)="onMappingChanged(field.key)"></p-select>
+                          </td>
+                          <td>
+                            @if (fieldMappings[field.key] !== null && fieldMappings[field.key] !== undefined) {
+                              <p-tag
+                                [value]="isFieldAutoMatched(field.key) ? 'Auto-matched' : 'Mapped'"
+                                [severity]="isFieldAutoMatched(field.key) ? 'success' : 'info'"
+                                [rounded]="false"></p-tag>
+                            } @else {
+                              <span class="unmapped-text">Not mapped</span>
+                            }
+                          </td>
+                          <td>
+                            @if (getSamplePreviewForField(field.key).length > 0) {
+                              <div class="sample-chips">
+                                @for (sample of getSamplePreviewForField(field.key); track $index) {
+                                  <span class="sample-chip">{{ sample }}</span>
+                                }
+                              </div>
+                            } @else {
+                              <span class="unmapped-text">—</span>
+                            }
+                          </td>
+                        </tr>
+                      }
+                    </tbody>
+                  </table>
+                </div>
+
+                @if (!mappedRequiredFieldsValid) {
+                  <div class="alert-banner alert-error">
+                    <i class="pi pi-exclamation-circle"></i>
+                    <span>
+                      Map <strong>Contact Name / Account #</strong>, <strong>Line Description</strong>, and <strong>Unit Price</strong>. Also map or set defaults for <strong>Invoice Type</strong> and <strong>Account Code</strong>.
+                    </span>
+                  </div>
+                }
+
+                <div class="step-footer">
+                  <p-button
+                    label="Back"
+                    icon="pi pi-arrow-left"
+                    severity="secondary"
+                    [outlined]="true"
+                    [size]="'small'"
+                    (click)="activeStep = 1"></p-button>
+                  <p-button
+                    label="Validate & Preview"
+                    icon="pi pi-check-square"
+                    iconPos="right"
+                    [size]="'small'"
+                    [loading]="isPreviewing"
+                    [disabled]="!mappedRequiredFieldsValid || isPreviewing"
+                    (click)="proceedToReview()"></p-button>
+                </div>
+              </div>
+            </ng-template>
+          </p-step-panel>
+
+          <!-- STEP 3: REVIEW & IMPORT -->
+          <p-step-panel [value]="3">
+            <ng-template #content>
+              <div class="step-body">
+                @if (previewResult) {
+                  <div class="kpi-strip">
+                    <div class="kpi-pill kpi-success">
+                      <span class="kpi-label">Ready</span>
+                      <span class="kpi-value">{{ previewResult.readyCount }}</span>
+                    </div>
+                    <div class="kpi-pill kpi-warn">
+                      <span class="kpi-label">Warnings</span>
+                      <span class="kpi-value">{{ previewResult.warningCount }}</span>
+                    </div>
+                    <div class="kpi-pill kpi-muted">
+                      <span class="kpi-label">Duplicates</span>
+                      <span class="kpi-value">{{ previewResult.duplicateCount }}</span>
+                    </div>
+                    <div class="kpi-pill kpi-danger">
+                      <span class="kpi-label">Errors</span>
+                      <span class="kpi-value">{{ previewResult.errorCount }}</span>
+                    </div>
+                  </div>
+
+                  <div class="review-toolbar">
+                    <div class="filter-tabs">
+                      <button
+                        type="button"
+                        class="tab-btn"
+                        [class.active]="reviewFilter === 'ALL'"
+                        (click)="setReviewFilter('ALL')">
+                        All ({{ previewResult.totalRows }})
+                      </button>
+                      <button
+                        type="button"
+                        class="tab-btn"
+                        [class.active]="reviewFilter === 'READY'"
+                        (click)="setReviewFilter('READY')">
+                        Ready ({{ previewResult.readyCount }})
+                      </button>
+                      <button
+                        type="button"
+                        class="tab-btn"
+                        [class.active]="reviewFilter === 'WARNING'"
+                        (click)="setReviewFilter('WARNING')">
+                        Warnings ({{ previewResult.warningCount }})
+                      </button>
+                      <button
+                        type="button"
+                        class="tab-btn"
+                        [class.active]="reviewFilter === 'DUPLICATE'"
+                        (click)="setReviewFilter('DUPLICATE')">
+                        Duplicates ({{ previewResult.duplicateCount }})
+                      </button>
+                      <button
+                        type="button"
+                        class="tab-btn"
+                        [class.active]="reviewFilter === 'ERROR'"
+                        (click)="setReviewFilter('ERROR')">
+                        Errors ({{ previewResult.errorCount }})
+                      </button>
+                    </div>
+
+                    <p-iconfield iconPosition="left" class="search-box">
+                      <p-inputicon styleClass="pi pi-search" />
+                      <input
+                        pInputText
+                        pSize="small"
+                        type="text"
+                        [(ngModel)]="reviewSearch"
+                        placeholder="Search invoice #, contact, item..."
+                        class="search-input" />
+                    </p-iconfield>
+                  </div>
+
+                  <p-table
+                    [value]="filteredPreviewRows"
+                    [size]="'small'"
+                    [paginator]="filteredPreviewRows.length > 15"
+                    [rows]="15"
+                    styleClass="p-datatable-sm review-table"
+                    responsiveLayout="scroll">
+                    <ng-template #header>
+                      <tr>
+                        <th style="width: 3rem">
+                          <p-checkbox
+                            [binary]="true"
+                            [ngModel]="allVisibleSelected"
+                            (onChange)="toggleSelectAllVisible($event.checked)"></p-checkbox>
+                        </th>
+                        <th style="width: 4rem">Row</th>
+                        <th style="width: 7rem">Type</th>
+                        <th>Invoice #</th>
+                        <th>Contact</th>
+                        <th>Description</th>
+                        <th class="text-right">Qty</th>
+                        <th class="text-right">Unit Price</th>
+                        <th>Acct</th>
+                        <th style="width: 7rem">Status</th>
+                        <th>Issues</th>
+                        <th style="width: 4rem">Edit</th>
+                      </tr>
+                    </ng-template>
+                    <ng-template #body let-row>
+                      <tr [class.row-error]="row.rowStatus === 'ERROR'" [class.row-duplicate]="row.duplicate">
+                        <td>
+                          <p-checkbox
+                            [binary]="true"
+                            [ngModel]="isRowSelected(row.rowNumber)"
+                            (onChange)="toggleSelectRow(row.rowNumber, $event.checked)"></p-checkbox>
+                        </td>
+                        <td class="font-mono">#{{ row.rowNumber }}</td>
+                        <td>
+                          <p-tag
+                            [value]="getTypeLabel(row.invoiceType)"
+                            [severity]="getTypeSeverity(row.invoiceType)"
+                            [rounded]="false"></p-tag>
+                        </td>
+                        <td class="font-mono">{{ row.invoiceNumber || 'Auto' }}</td>
+                        <td class="font-medium">{{ row.resolvedContactName || row.contact || '—' }}</td>
+                        <td>{{ row.description || '—' }}</td>
+                        <td class="text-right font-mono">{{ row.quantity ?? '—' }}</td>
+                        <td class="text-right font-mono">
+                          {{ row.unitAmount !== null ? ('$' + (row.unitAmount | number:'1.2-2')) : '—' }}
+                        </td>
+                        <td class="font-mono">{{ row.accountCode || '—' }}</td>
+                        <td>
+                          <p-tag
+                            [value]="row.rowStatus"
+                            [severity]="getRowStatusSeverity(row.rowStatus)"
+                            [rounded]="false"></p-tag>
+                        </td>
+                        <td>
+                          @if (row.errors.length > 0) {
+                            <div class="issue-list issue-error">
+                              @for (err of row.errors; track $index) {
+                                <div>{{ err }}</div>
+                              }
+                            </div>
+                          }
+                          @if (row.warnings.length > 0) {
+                            <div class="issue-list issue-warn">
+                              @for (warn of row.warnings; track $index) {
+                                <div>{{ warn }}</div>
+                              }
+                            </div>
+                          }
+                          @if (row.errors.length === 0 && row.warnings.length === 0) {
+                            <span class="unmapped-text">Valid</span>
+                          }
+                        </td>
+                        <td>
+                          <p-button
+                            icon="pi pi-pencil"
+                            [text]="true"
+                            [rounded]="true"
+                            size="small"
+                            pTooltip="Edit row"
+                            (click)="openEditRow(row)"></p-button>
+                        </td>
+                      </tr>
+                    </ng-template>
+                  </p-table>
+
+                  @if (duplicateStrategy === 'FAIL' && selectedBlockedCount > 0) {
+                    <div class="alert-banner alert-error">
+                      <i class="pi pi-ban"></i>
+                      <span>
+                        {{ selectedBlockedCount }} selected row(s) have duplicates or errors. Fix or deselect them before importing.
+                      </span>
+                    </div>
+                  }
+                }
+
+                <div class="step-footer">
+                  <p-button
+                    label="Back to Mapping"
+                    icon="pi pi-arrow-left"
+                    severity="secondary"
+                    [outlined]="true"
+                    [size]="'small'"
+                    (click)="activeStep = 2"></p-button>
+                  <p-button
+                    [label]="'Import ' + selectedImportableCount + ' Row' + (selectedImportableCount === 1 ? '' : 's')"
+                    icon="pi pi-check"
+                    [size]="'small'"
+                    [loading]="isCommitting"
+                    [disabled]="!canCommitImport"
+                    (click)="commitImport()"></p-button>
+                </div>
+              </div>
+            </ng-template>
+          </p-step-panel>
+        </p-step-panels>
+      </p-stepper>
+    </div>
+  }
+
+  <!-- Inline Row Edit Right Side Panel -->
+  <p-drawer
+    header="Edit Import Row"
+    [(visible)]="showEditDialog"
+    position="right"
+    [modal]="true"
+    [style]="{ width: '520px', maxWidth: '95vw' }"
+    styleClass="edit-import-drawer">
+    @if (editingRow) {
+      <div class="edit-dialog-body">
+        @if (editingPreviewMessages.errors.length > 0) {
+          <div class="alert-banner alert-error">
+            <i class="pi pi-exclamation-circle"></i>
+            <div>
+              @for (err of editingPreviewMessages.errors; track $index) {
+                <div>{{ err }}</div>
+              }
+            </div>
+          </div>
+        }
+
+        <div class="edit-grid">
+          <div class="edit-field">
+            <label>Invoice Type</label>
+            <p-select
+              [options]="editInvoiceTypeOptions"
+              [(ngModel)]="editingRow.invoiceType"
+              optionLabel="label"
+              optionValue="value"
+              size="small"
+              [style]="{ width: '100%' }"></p-select>
+          </div>
+          <div class="edit-field">
+            <label>Invoice Number</label>
+            <input pInputText pSize="small" [(ngModel)]="editingRow.invoiceNumber" />
+          </div>
+          <div class="edit-field full-width">
+            <label>Contact Name / Account #</label>
+            <p-select
+              [options]="contactPickerOptions"
+              [(ngModel)]="editingRow.contact"
+              optionLabel="label"
+              optionValue="value"
+              [editable]="true"
+              [filter]="true"
+              filterBy="label"
+              placeholder="Select or type contact"
+              size="small"
+              [style]="{ width: '100%' }"></p-select>
+            @if (canQuickCreateEditingContact) {
+              <p-button
+                [label]="'Create \'' + editingRow.contact.trim() + '\' as ' + (editingRow.invoiceType === 'SUPPLIER' ? 'Supplier' : 'Customer')"
+                icon="pi pi-user-plus"
+                severity="secondary"
+                [outlined]="true"
+                size="small"
+                styleClass="quick-create-contact-btn"
+                [loading]="isCreatingContact"
+                (click)="createMissingContactFromModal()"></p-button>
+            }
+          </div>
+          <div class="edit-field">
+            <label>Account Code</label>
+            <input pInputText pSize="small" [(ngModel)]="editingRow.accountCode" />
+          </div>
+          <div class="edit-field">
+            <label>Issue Date (YYYY-MM-DD)</label>
+            <input pInputText pSize="small" [(ngModel)]="editingRow.issueDate" />
+          </div>
+          <div class="edit-field">
+            <label>Due Date (YYYY-MM-DD)</label>
+            <input pInputText pSize="small" [(ngModel)]="editingRow.dueDate" />
+          </div>
+          <div class="edit-field full-width">
+            <label>Line Description</label>
+            <input pInputText pSize="small" [(ngModel)]="editingRow.description" />
+          </div>
+          <div class="edit-field">
+            <label>Quantity</label>
+            <input pInputText pSize="small" [(ngModel)]="editingRow.quantity" />
+          </div>
+          <div class="edit-field">
+            <label>Unit Price</label>
+            <input pInputText pSize="small" [(ngModel)]="editingRow.unitAmount" />
+          </div>
+        </div>
+      </div>
+    }
+
+    <ng-template #footer>
+      <div class="drawer-footer-actions">
+        <p-button
+          label="Cancel"
+          severity="secondary"
+          [text]="true"
+          size="small"
+          (click)="showEditDialog = false"></p-button>
+        <p-button
+          label="Save & Re-validate"
+          icon="pi pi-check"
+          size="small"
+          (click)="saveEditedRow()"></p-button>
+      </div>
+    </ng-template>
+  </p-drawer>
+</section>

@@ -51,6 +51,59 @@
   }
 }
 
+// Missing Account Number Alert
+.missing-account-alert {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  flex-wrap: wrap;
+  background-color: #fffbeb;
+  border: 1px solid #fde68a;
+  border-left: 4px solid #d97706;
+  border-radius: 4px;
+  padding: 0.875rem 1.125rem;
+  margin-bottom: 1rem;
+
+  .alert-main {
+    display: flex;
+    align-items: flex-start;
+    gap: 0.75rem;
+    flex: 1;
+    min-width: 240px;
+  }
+
+  .alert-icon {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 30px;
+    height: 30px;
+    border-radius: 50%;
+    background-color: #fef3c7;
+    color: #b45309;
+    font-size: 0.9rem;
+    flex-shrink: 0;
+    margin-top: 0.05rem;
+  }
+
+  .alert-text {
+    .alert-title {
+      font-size: 0.875rem;
+      font-weight: 600;
+      color: #92400e;
+      margin-bottom: 0.15rem;
+    }
+
+    .alert-message {
+      margin: 0;
+      font-size: 0.8125rem;
+      color: #78350f;
+      line-height: 1.4;
+    }
+  }
+}
+
 // Header Banner Card
 .detail-header-card {
   display: flex;
@@ -902,5 +955,119 @@
 
   .quick-stats-grid {
     grid-template-columns: repeat(2, 1fr);
+  }
+}
+
+.payment-terms-detail-card {
+  .term-value-wrap {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.45rem;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+  }
+
+  .term-source-pill {
+    font-size: 0.68rem;
+    font-weight: 700;
+    padding: 0.1rem 0.42rem;
+    border-radius: 9999px;
+    background-color: #f1f5f9;
+    color: #475569;
+    border: 1px solid #cbd5e1;
+
+    &.is-custom {
+      background-color: #f0fdf4;
+      color: #166534;
+      border-color: #bbf7d0;
+    }
+  }
+
+  .contact-term-edit-block {
+    display: flex;
+    flex-direction: column;
+    gap: 0.6rem;
+    padding: 0.8rem 0.9rem;
+    background-color: #f8fafc;
+    border: 1px solid #e2e8f0;
+    border-radius: 6px;
+
+    &:not(:last-child) {
+      margin-bottom: 0.85rem;
+    }
+
+    .term-block-header {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 0.5rem;
+      flex-wrap: wrap;
+    }
+
+    .term-scope-badge {
+      display: inline-block;
+      font-size: 0.7rem;
+      font-weight: 700;
+      padding: 0.12rem 0.45rem;
+      border-radius: 4px;
+      margin-right: 0.45rem;
+
+      &.sales {
+        background-color: #dcfce7;
+        color: #15803d;
+      }
+
+      &.bills {
+        background-color: #fef3c7;
+        color: #b45309;
+      }
+    }
+
+    .term-org-hint {
+      font-size: 0.74rem;
+      color: #64748b;
+
+      strong {
+        color: #334155;
+      }
+    }
+
+    .term-reset-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.25rem;
+      background: #ffffff;
+      border: 1px solid #cbd5e1;
+      border-radius: 4px;
+      padding: 0.16rem 0.45rem;
+      font-size: 0.72rem;
+      font-weight: 600;
+      color: #64748b;
+      cursor: pointer;
+
+      &:hover {
+        color: #dc2626;
+        border-color: #fecaca;
+        background-color: #fef2f2;
+      }
+    }
+
+    .term-edit-row {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) 105px;
+      gap: 0.6rem;
+    }
+
+    .term-preview-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.35rem;
+      font-size: 0.74rem;
+      color: #166534;
+      background-color: #f0fdf4;
+      border: 1px solid #bbf7d0;
+      border-radius: 4px;
+      padding: 0.3rem 0.5rem;
+    }
   }
 }
