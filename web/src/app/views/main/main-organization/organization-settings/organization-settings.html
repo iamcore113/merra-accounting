@@ -552,62 +552,166 @@
             <i class="pi pi-receipt section-icon"></i>
             <div>
               <h3 class="section-title">Default Payment Terms</h3>
-              <p class="section-desc">Default payment schedule, due date offsets, and standard remittance notes populated when creating invoices and bills</p>
+              <p class="section-desc">Organization-wide default due date rules for supplier bills (AP) and sales invoices (AR). Can be overridden per contact or per draft/submitted invoice.</p>
             </div>
           </div>
         </div>
 
         <div class="settings-card-body">
-          <div class="form-row-two-col">
-            <div class="form-field flex-1">
-              <label class="field-label" for="paymentTermPresetSelect">
-                Standard Payment Terms Preset
-              </label>
-              <p-select
-                inputId="paymentTermPresetSelect"
-                [(ngModel)]="selectedPaymentTermPreset"
-                [options]="paymentTermPresets"
-                optionLabel="label"
-                optionValue="value"
-                [size]="'small'"
-                styleClass="full-width"
-                (ngModelChange)="onPaymentTermPresetChange($event)">
-              </p-select>
-              <small class="field-hint">Automatically calculates invoice due date based on invoice creation date.</small>
+          <app-payment-terms-reminder></app-payment-terms-reminder>
+
+          <div class="payment-terms-grid">
+            <!-- Bills (Accounts Payable) -->
+            <div class="payment-term-panel">
+              <div class="payment-term-panel-header">
+                <div class="panel-title-group">
+                  <span class="panel-badge bills">AP</span>
+                  <div>
+                    <h4 class="panel-title">Bills (Accounts Payable)</h4>
+                    <p class="panel-subtitle">When your organization intends to pay suppliers</p>
+                  </div>
+                </div>
+                @if (billsTermType || billsTermDay !== null) {
+                  <button
+                    type="button"
+                    class="term-clear-btn"
+                    (click)="clearBillsPaymentTerm()"
+                    pTooltip="Clear default bills terms"
+                    tooltipPosition="top">
+                    <i class="pi pi-times"></i> Clear
+                  </button>
+                }
+              </div>
+
+              <div class="payment-term-inputs">
+                <div class="form-field term-type-field">
+                  <label class="field-label" for="billsTermTypeSelect">Payment Term Type</label>
+                  <p-select
+                    inputId="billsTermTypeSelect"
+                    [ngModel]="billsTermType"
+                    (ngModelChange)="onBillsTermTypeChange($event)"
+                    [options]="paymentTermTypeOptions"
+                    optionLabel="label"
+                    optionValue="value"
+                    [showClear]="true"
+                    placeholder="Not configured (optional)"
+                    [size]="'small'"
+                    styleClass="full-width">
+                  </p-select>
+                </div>
+
+                <div class="form-field term-day-field">
+                  <label class="field-label" for="billsTermDayInput">{{ billsDayLabel }}</label>
+                  <input
+                    id="billsTermDayInput"
+                    pInputText
+                    [pSize]="'small'"
+                    type="number"
+                    [min]="billsDayBounds.min"
+                    [max]="billsDayBounds.max"
+                    [disabled]="!billsTermType"
+                    [placeholder]="billsDayPlaceholder"
+                    [(ngModel)]="billsTermDay"
+                    class="full-width" />
+                </div>
+              </div>
+
+              @if (billsPaymentTermError) {
+                <small class="field-error-text">
+                  <i class="pi pi-exclamation-circle"></i> {{ billsPaymentTermError }}
+                </small>
+              } @else {
+                <div class="term-preview-box" [class.is-configured]="billsTermType && billsTermDay !== null">
+                  <div class="preview-summary">
+                    <i class="pi pi-calendar-clock"></i>
+                    <span>{{ billsTermSummary }}</span>
+                  </div>
+                  @if (billsTermType && billsTermDay !== null) {
+                    <span class="preview-example">
+                      Bill dated <strong>{{ todayPreviewDate }}</strong> → due <strong>{{ billsExampleDueDate }}</strong>
+                    </span>
+                  } @else {
+                    <span class="preview-example">No organization default set — due dates will be entered manually unless set on the supplier contact.</span>
+                  }
+                </div>
+              }
             </div>
 
-            @if (selectedPaymentTermPreset === 'CUSTOM' || selectedPaymentTermPreset.startsWith('NET_')) {
-              <div class="form-field flex-1">
-                <label class="field-label" for="paymentTermDaysInput">
-                  Days After Invoice Date
-                </label>
-                <input
-                  id="paymentTermDaysInput"
-                  pInputText
-                  [pSize]="'small'"
-                  type="number"
-                  min="0"
-                  max="365"
-                  [(ngModel)]="paymentTermDays"
-                  class="full-width" />
-                <small class="field-hint">Number of days customers have to pay before marked overdue.</small>
+            <!-- Sales (Accounts Receivable) -->
+            <div class="payment-term-panel">
+              <div class="payment-term-panel-header">
+                <div class="panel-title-group">
+                  <span class="panel-badge sales">AR</span>
+                  <div>
+                    <h4 class="panel-title">Sales Invoices (Accounts Receivable)</h4>
+                    <p class="panel-subtitle">When customers are expected to pay your organization</p>
+                  </div>
+                </div>
+                @if (salesTermType || salesTermDay !== null) {
+                  <button
+                    type="button"
+                    class="term-clear-btn"
+                    (click)="clearSalesPaymentTerm()"
+                    pTooltip="Clear default sales terms"
+                    tooltipPosition="top">
+                    <i class="pi pi-times"></i> Clear
+                  </button>
+                }
               </div>
-            }
-          </div>
 
-          <div class="form-field">
-            <label class="field-label" for="paymentInstructionsInput">
-              Default Invoice Payment Instructions &amp; Terms Note
-            </label>
-            <textarea
-              id="paymentInstructionsInput"
-              pTextarea
-              rows="3"
-              [(ngModel)]="paymentInstructions"
-              placeholder="e.g. Please wire funds to Account #... within agreed terms."
-              class="full-width">
-            </textarea>
-            <small class="field-hint">Appears in the footer of all standard PDF invoices sent to customers.</small>
+              <div class="payment-term-inputs">
+                <div class="form-field term-type-field">
+                  <label class="field-label" for="salesTermTypeSelect">Payment Term Type</label>
+                  <p-select
+                    inputId="salesTermTypeSelect"
+                    [ngModel]="salesTermType"
+                    (ngModelChange)="onSalesTermTypeChange($event)"
+                    [options]="paymentTermTypeOptions"
+                    optionLabel="label"
+                    optionValue="value"
+                    [showClear]="true"
+                    placeholder="Not configured (optional)"
+                    [size]="'small'"
+                    styleClass="full-width">
+                  </p-select>
+                </div>
+
+                <div class="form-field term-day-field">
+                  <label class="field-label" for="salesTermDayInput">{{ salesDayLabel }}</label>
+                  <input
+                    id="salesTermDayInput"
+                    pInputText
+                    [pSize]="'small'"
+                    type="number"
+                    [min]="salesDayBounds.min"
+                    [max]="salesDayBounds.max"
+                    [disabled]="!salesTermType"
+                    [placeholder]="salesDayPlaceholder"
+                    [(ngModel)]="salesTermDay"
+                    class="full-width" />
+                </div>
+              </div>
+
+              @if (salesPaymentTermError) {
+                <small class="field-error-text">
+                  <i class="pi pi-exclamation-circle"></i> {{ salesPaymentTermError }}
+                </small>
+              } @else {
+                <div class="term-preview-box" [class.is-configured]="salesTermType && salesTermDay !== null">
+                  <div class="preview-summary">
+                    <i class="pi pi-calendar-clock"></i>
+                    <span>{{ salesTermSummary }}</span>
+                  </div>
+                  @if (salesTermType && salesTermDay !== null) {
+                    <span class="preview-example">
+                      Invoice dated <strong>{{ todayPreviewDate }}</strong> → due <strong>{{ salesExampleDueDate }}</strong>
+                    </span>
+                  } @else {
+                    <span class="preview-example">No organization default set — due dates will be entered manually unless set on the customer contact.</span>
+                  }
+                </div>
+              }
+            </div>
           </div>
 
           <div class="form-actions-row">
@@ -615,7 +719,7 @@
               label="Save Payment Terms"
               icon="pi pi-check"
               [size]="'small'"
-              [disabled]="isUpdatingPaymentTerms() || !hasPaymentTermsChanged()"
+              [disabled]="isUpdatingPaymentTerms() || !hasPaymentTermsChanged() || !isPaymentTermsValid"
               [loading]="isUpdatingPaymentTerms()"
               (click)="updatePaymentTerms()">
             </p-button>

@@ -19,9 +19,17 @@ import { ContactService } from '../../../../shared/services/contact-service';
 import { AccountService } from '../../../../shared/services/account-service';
 import { JournalService } from '../../../../shared/services/journal-service';
 import { LineItemService } from '../../../../shared/services/line-item-service';
+import { OrganizationService } from '../../../../shared/services/organization-service';
 import { InvoiceDetailResponse, InvoiceLineItemDetail } from '../../../../shared/models/invoice';
 import { CatalogLineItem } from '../../../../shared/models/line-item';
 import { JournalResponse } from '../../../../shared/models/journals';
+import { PaymentTerms } from '../../../../shared/models/organization';
+import {
+  EffectivePaymentTermResolution,
+  calculateDueDateFromTerm,
+  formatPaymentTermSummary,
+  resolveEffectivePaymentTerm,
+} from '../../../../shared/utils/payment-terms.util';
 
 export interface EditableLineItem {
   id?: string;
@@ -59,6 +67,7 @@ export interface ContactOption {
   isSupplier: boolean;
   typeInitials: 'CT' | 'SP' | 'BT' | '';
   displayName: string;
+  paymentTerms?: PaymentTerms | null;
 }
 
 @Component({
@@ -92,6 +101,7 @@ export class InvoiceDetail implements OnInit {
   private readonly accountService = inject(AccountService);
   private readonly journalService = inject(JournalService);
   private readonly lineItemService = inject(LineItemService);
+  private readonly organizationService = inject(OrganizationService);
   private readonly messageService = inject(MessageService);
   private readonly cdr = inject(ChangeDetectorRef);
 
@@ -119,6 +129,7 @@ export class InvoiceDetail implements OnInit {
   contacts: ContactOption[] = [];
   invoiceTypes: { id: string; name: string }[] = [];
   catalogLineItems: CatalogSelectOption[] = [];
+  orgPaymentTerms: PaymentTerms | null = null;
   activeCell: { rowIndex: number; column: DetailCellColumn } | null = null;
   @ViewChild('activeSelect') activeSelect?: Select;
   @ViewChild('activeInput') activeInput?: ElementRef<HTMLInputElement>;
@@ -150,6 +161,11 @@ export class InvoiceDetail implements OnInit {
   get canEdit(): boolean {
     const s = this.invoice?.status?.toUpperCase();
     return s === 'DRAFT' || s === 'SUBMITTED' || s === 'AUTHORISED' || s === 'APPROVED';
+  }
+
+  get canEditDueDate(): boolean {
+    const s = this.invoice?.status?.toUpperCase();
+    return s === 'DRAFT' || s === 'SUBMITTED';
   }
 
   get canDelete(): boolean {
@@ -202,6 +218,60 @@ export class InvoiceDetail implements OnInit {
     this.loadMetadata();
     this.loadAccounts();
     this.loadCatalogLineItems();
+    this.loadOrganizationPaymentTerms();
+  }
+
+  loadOrganizationPaymentTerms(): void {
+    this.organizationService.getPaymentTerms().subscribe({
+      next: (res) => {
+        if (res?.success && 'data' in res) {
+          this.orgPaymentTerms = (res.data as PaymentTerms) || null;
+          this.cdr.markForCheck();
+        }
+      },
+      error: () => {
+        this.orgPaymentTerms = null;
+      },
+    });
+  }
+
+  private isSelectedTypeSupplier(): boolean {
+    const typeId = this.editForm?.get('invoiceType')?.value;
+    const found = this.invoiceTypes.find((t) => t.id === typeId);
+    const nameOrType = (found?.name || this.invoice?.type || '').toUpperCase();
+    return nameOrType.includes('SUPPLIER') || nameOrType.includes('PAYABLE') || nameOrType.includes('BILL');
+  }
+
+  get effectivePaymentTermResolution(): EffectivePaymentTermResolution {
+    const contactId = this.editForm?.get('contact')?.value || this.invoice?.contactId;
+    const selectedContact = this.contacts.find((c) => c.id === contactId);
+    return resolveEffectivePaymentTerm(
+      this.orgPaymentTerms,
+      selectedContact?.paymentTerms,
+      this.isSelectedTypeSupplier()
+    );
+  }
+
+  get activePaymentTermHint(): string | null {
+    const res = this.effectivePaymentTermResolution;
+    if (!res.term) return null;
+    const kind = this.isSelectedTypeSupplier() ? 'bills' : 'sales';
+    const prefix = res.source === 'CONTACT' ? 'Contact terms' : 'Org default';
+    return `${prefix}: ${formatPaymentTermSummary(res.term, kind)}`;
+  }
+
+  applyPaymentTermsDueDate(): void {
+    if (!this.canEditDueDate) return;
+    const resolution = this.effectivePaymentTermResolution;
+    if (!resolution.term) return;
+    const issueVal = this.editForm.get('date')?.value;
+    if (!issueVal) return;
+    const computedDue = calculateDueDateFromTerm(issueVal, resolution.term);
+    if (computedDue) {
+      this.editForm.get('dueDate')?.setValue(computedDue);
+      this.validateDates();
+      this.cdr.markForCheck();
+    }
   }
 
   loadCatalogLineItems(): void {
@@ -304,6 +374,9 @@ export class InvoiceDetail implements OnInit {
     });
 
     this.editForm.get('date')?.valueChanges.subscribe((issueDateVal) => {
+      if (!this.canEditDueDate) {
+        return;
+      }
       this.validateDates();
       const dueDateVal = this.editForm.get('dueDate')?.value;
       if (issueDateVal && dueDateVal) {
@@ -400,6 +473,7 @@ export class InvoiceDetail implements OnInit {
               isSupplier: isSupp,
               typeInitials,
               displayName: typeInitials ? `${c.contactName} (${typeInitials})` : c.contactName,
+              paymentTerms: c.paymentTerms || null,
             };
           });
         }
@@ -435,6 +509,15 @@ export class InvoiceDetail implements OnInit {
       reference: inv.reference || '',
       note: inv.note || '',
     });
+
+    const dueDateCtrl = this.editForm.get('dueDate');
+    if (dueDateCtrl) {
+      if (this.canEditDueDate) {
+        dueDateCtrl.enable({ emitEvent: false });
+      } else {
+        dueDateCtrl.disable({ emitEvent: false });
+      }
+    }
 
     this.editableLineItems = (inv.lineItems || []).map((li: InvoiceLineItemDetail) => ({
       id: li.lineItemId || undefined,
@@ -681,7 +764,7 @@ export class InvoiceDetail implements OnInit {
       contact: this.editForm.get('contact')?.value || this.invoice.contactId,
       lineAmountType: this.editForm.get('lineAmountType')?.value || 'EXCLUSIVE',
       date: formatDate(this.editForm.get('date')?.value),
-      dueDate: formatDate(this.editForm.get('dueDate')?.value),
+      dueDate: this.canEditDueDate ? formatDate(this.editForm.get('dueDate')?.value) : null,
       status: this.editForm.get('status')?.value || 'DRAFT',
       taxEligible: true,
       reference: this.editForm.get('reference')?.value?.trim() || '',

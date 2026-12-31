@@ -23,6 +23,7 @@ import org.merra.dto.NewOrganizationResponse;
 import org.merra.dto.OrganizationDashboardResponse;
 import org.merra.dto.OrganizationMemberResponse;
 import org.merra.dto.OrganizationMetaDataResponse;
+import org.merra.dto.PaymentTermsDto;
 import org.merra.dto.UserOrganizationAffiliation;
 import org.merra.entities.AddressType;
 import org.merra.entities.Organization;
@@ -58,6 +59,7 @@ import org.merra.multitenancy.TenantInfo;
 import org.merra.multitenancy.TenantProvisioner;
 import org.merra.multitenancy.TenantResolver;
 import org.merra.utilities.InvoiceConstants;
+import org.merra.utilities.PaymentTermsCalculator;
 import org.merra.utilities.RedisKeys;
 import org.merra.utilities.SecurityUtils;
 import org.springframework.data.redis.core.RedisTemplate;
@@ -833,8 +835,37 @@ public class OrganizationService {
 			currentOrganization.setExternalLinks(updatedLinks);
 		}
 
+		if (req.paymentTerms() != null) {
+			currentOrganization.setPaymentTerms(
+					PaymentTermsCalculator.validateAndNormalize(req.paymentTerms(), true));
+		}
+
 		organizationRepository.save(currentOrganization);
 		return organizationMapper.toCurrentOrganizationResponse(currentOrganization);
+	}
+
+	/**
+	 * Retrieves the default payment terms (Bills & Sales) for the current organization.
+	 */
+	@Transactional(readOnly = true)
+	public PaymentTermsDto getOrganizationPaymentTerms() {
+		Organization currentOrganization = userWorkspaceStateRepository.findCurrentOrganizationByPrincipal()
+				.orElseThrow(() -> new EntityNotFoundException(OrganizationExceptions.NOT_FOUND_CURRENT_ORGANIZATION));
+		return PaymentTermsDto.fromEntity(currentOrganization.getPaymentTerms());
+	}
+
+	/**
+	 * Updates the default payment terms (Bills & Sales) for the current organization.
+	 */
+	@Transactional
+	public PaymentTermsDto updateOrganizationPaymentTerms(PaymentTermsDto request) {
+		Organization currentOrganization = userWorkspaceStateRepository.findCurrentOrganizationByPrincipal()
+				.orElseThrow(() -> new EntityNotFoundException(OrganizationExceptions.NOT_FOUND_CURRENT_ORGANIZATION));
+
+		PaymentTermsEmb normalized = PaymentTermsCalculator.validateAndNormalize(request, true);
+		currentOrganization.setPaymentTerms(normalized);
+		organizationRepository.save(currentOrganization);
+		return PaymentTermsDto.fromEntity(currentOrganization.getPaymentTerms());
 	}
 
 	/**

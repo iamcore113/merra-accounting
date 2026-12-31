@@ -22,6 +22,18 @@ export enum PaymentTermTypes {
   OFFOLLOWINGMONTH = 'OFFOLLOWINGMONTH'
 }
 
+// Corresponds to: backend/organization/src/main/java/org/merra/dto/PaymentTermsDto.TermDto
+export interface PaymentTermRule {
+  day: number;
+  type: PaymentTermTypes;
+}
+
+// Corresponds to: backend/organization/src/main/java/org/merra/dto/PaymentTermsDto.java
+export interface PaymentTerms {
+  bills?: PaymentTermRule | null;
+  sales?: PaymentTermRule | null;
+}
+
 // Corresponds to: backend/organization/src/main/java/org/merra/dto/UserOrganizationResponse.UserDetails
 export interface UserDetails {
   userId: string;
@@ -290,6 +302,7 @@ export interface CurrentOrganizationResponse {
   status: string;
   financialYear: CurrentOrganizationResponseFinancialYear;
   externalLinks?: CurrentOrganizationResponseExternalLink[];
+  paymentTerms?: PaymentTerms | null;
 }
 
 // Corresponds to: backend/organization/src/main/java/org/merra/dto/OrganizationMemberResponse.java

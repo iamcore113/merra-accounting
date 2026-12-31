@@ -17,6 +17,8 @@ import { DrawerModule } from 'primeng/drawer';
 import { Subject, Subscription, debounceTime, distinctUntilChanged } from 'rxjs';
 import { ContactService } from '../../../shared/services/contact-service';
 import { ContactsByOrganizationResponse } from '../../../shared/models/contacts';
+import { PaymentTerms } from '../../../shared/models/organization';
+import { formatPaymentTermSummary, isTermConfigured } from '../../../shared/utils/payment-terms.util';
 import { NewContact } from './new-contact/new-contact';
 
 export interface ContactTableRow {
@@ -30,6 +32,9 @@ export interface ContactTableRow {
   isTenant?: boolean;
   counterPartyId?: string | null;
   counterpartyKey?: string | null;
+  paymentTerms?: PaymentTerms | null;
+  paymentTermsLabel: string;
+  hasCustomPaymentTerms: boolean;
 }
 
 @Component({
@@ -99,6 +104,9 @@ export class MainContact implements OnInit, OnDestroy {
     isCustomer: false,
     status: '',
     isTenant: false,
+    paymentTerms: null,
+    paymentTermsLabel: '',
+    hasCustomPaymentTerms: false,
   }));
 
   ngOnInit(): void {
@@ -157,6 +165,10 @@ export class MainContact implements OnInit, OnDestroy {
             isTenant: !!c.isTenant,
             counterPartyId: c.counterPartyId || null,
             counterpartyKey: c.counterpartyKey || null,
+            paymentTerms: c.paymentTerms || null,
+            paymentTermsLabel: this.buildPaymentTermsLabel(c.paymentTerms),
+            hasCustomPaymentTerms:
+              isTermConfigured(c.paymentTerms?.sales) || isTermConfigured(c.paymentTerms?.bills),
           }));
           this.totalRecords = res.data.totalElements ?? 0;
           this.currentPage = res.data.page ?? page;
@@ -198,6 +210,17 @@ export class MainContact implements OnInit, OnDestroy {
 
   goToImportContacts(): void {
     this.router.navigate(['/main/contacts/import']);
+  }
+
+  private buildPaymentTermsLabel(terms?: PaymentTerms | null): string {
+    const parts: string[] = [];
+    if (isTermConfigured(terms?.sales)) {
+      parts.push(`Sales: ${formatPaymentTermSummary(terms?.sales, 'sales')}`);
+    }
+    if (isTermConfigured(terms?.bills)) {
+      parts.push(`Bills: ${formatPaymentTermSummary(terms?.bills, 'bills')}`);
+    }
+    return parts.length > 0 ? parts.join(' • ') : 'Org default';
   }
 
   getStatusSeverity(status: string): 'secondary' | 'info' | 'success' | 'warn' | 'danger' | 'contrast' {

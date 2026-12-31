@@ -211,6 +211,31 @@
     }
   }
 
+  .payment-terms-cell {
+    max-width: 220px;
+
+    .payment-terms-badge {
+      display: inline-block;
+      max-width: 100%;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      font-size: 0.75rem;
+      color: #64748b;
+      padding: 0.12rem 0.45rem;
+      border-radius: 4px;
+      background-color: #f8fafc;
+      border: 1px solid #e2e8f0;
+
+      &.is-custom {
+        color: #166534;
+        background-color: #f0fdf4;
+        border-color: #bbf7d0;
+        font-weight: 600;
+      }
+    }
+  }
+
   .skeleton-row {
     td {
       padding: 0.85rem 1rem !important;

@@ -60,6 +60,7 @@
           <th>Account No.</th>
           <th>Name</th>
           <th>Email Address</th>
+          <th>Payment Terms</th>
           <th class="text-center" style="width: 7rem">Supplier</th>
           <th class="text-center" style="width: 7rem">Customer</th>
           <th class="text-center" style="width: 7rem">Status</th>
@@ -83,6 +84,9 @@
             </td>
             <td>
               <p-skeleton width="11rem" height="1rem" borderRadius="3px"></p-skeleton>
+            </td>
+            <td>
+              <p-skeleton width="8rem" height="1rem" borderRadius="3px"></p-skeleton>
             </td>
             <td class="text-center">
               <div class="flex-center">
@@ -130,6 +134,15 @@
               </div>
             </td>
             <td class="email-cell">{{ row.emailAddress || '—' }}</td>
+            <td class="payment-terms-cell">
+              <span
+                class="payment-terms-badge"
+                [class.is-custom]="row.hasCustomPaymentTerms"
+                [pTooltip]="row.paymentTermsLabel"
+                tooltipPosition="top">
+                {{ row.paymentTermsLabel }}
+              </span>
+            </td>
             <td class="text-center">
               <span class="flag-badge" [class.is-active]="row.isSupplier">
                 <i class="pi" [ngClass]="row.isSupplier ? 'pi-check' : 'pi-minus'"></i>
@@ -149,7 +162,7 @@
 
       <ng-template #emptymessage>
         <tr>
-          <td colspan="7" class="empty-state-cell">
+          <td colspan="8" class="empty-state-cell">
             <div class="empty-state">
               <i class="pi pi-users empty-icon"></i>
               <p class="empty-title">No contacts found</p>

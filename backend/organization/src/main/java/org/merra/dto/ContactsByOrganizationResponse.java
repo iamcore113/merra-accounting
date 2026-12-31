@@ -16,7 +16,8 @@ public record ContactsByOrganizationResponse(
 		UUID counterPartyId,
 		String counterPartyName,
 		String counterpartyKey,
-		Boolean excludeFromInvoiceReminders
+		Boolean excludeFromInvoiceReminders,
+		PaymentTermsDto paymentTerms
 ) {
 	public ContactsByOrganizationResponse {
 		organizationName = organizationName != null ? organizationName : "";

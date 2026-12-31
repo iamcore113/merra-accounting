@@ -722,3 +722,54 @@ td.desc-column-cell {
     white-space: nowrap;
   }
 }
+
+.locked-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  margin-left: 0.4rem;
+  padding: 0.06rem 0.4rem;
+  font-size: 0.68rem;
+  font-weight: 600;
+  color: #64748b;
+  background-color: #f1f5f9;
+  border: 1px solid #cbd5e1;
+  border-radius: 9999px;
+
+  i {
+    font-size: 0.62rem;
+  }
+}
+
+.due-date-lock-hint {
+  display: block;
+  margin-top: 0.25rem;
+  font-size: 0.74rem;
+  color: #64748b;
+}
+
+.payment-term-hint-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+  margin-top: 0.25rem;
+  font-size: 0.74rem;
+  color: #475569;
+}
+
+.apply-terms-link {
+  background: none;
+  border: none;
+  padding: 0;
+  color: #689d4b;
+  font-size: 0.74rem;
+  font-weight: 600;
+  cursor: pointer;
+
+  &:hover {
+    text-decoration: underline;
+    color: #4d7c34;
+  }
+}

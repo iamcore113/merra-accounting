@@ -17,8 +17,16 @@ import { InvoiceService } from '../../../../shared/services/invoice-service';
 import { ContactService } from '../../../../shared/services/contact-service';
 import { AccountService } from '../../../../shared/services/account-service';
 import { LineItemService } from '../../../../shared/services/line-item-service';
+import { OrganizationService } from '../../../../shared/services/organization-service';
 import { CreateContactRequest } from '../../../../shared/models/contacts';
 import { CatalogLineItem } from '../../../../shared/models/line-item';
+import { PaymentTerms } from '../../../../shared/models/organization';
+import {
+  EffectivePaymentTermResolution,
+  calculateDueDateFromTerm,
+  formatPaymentTermSummary,
+  resolveEffectivePaymentTerm,
+} from '../../../../shared/utils/payment-terms.util';
 import { InvoicePreviewData } from '../invoice-preview/invoice-preview';
 
 export interface InvoiceLineItem {
@@ -47,6 +55,7 @@ export interface InvoiceContactOption {
   displayName: string;
   accountNumber?: string;
   emailAddress?: string;
+  paymentTerms?: PaymentTerms | null;
 }
 
 @Component({
@@ -85,6 +94,10 @@ export class NewInvoice implements OnInit {
 
   // Form submission state
   isSubmitting = false;
+
+  // Payment terms state for default due date calculation
+  orgPaymentTerms: PaymentTerms | null = null;
+  dueDateManuallyOverridden = false;
 
   // Dropdown list options
   types = [
@@ -149,6 +162,7 @@ export class NewInvoice implements OnInit {
     private readonly contactService: ContactService,
     private readonly accountService: AccountService,
     private readonly lineItemService: LineItemService,
+    private readonly organizationService: OrganizationService,
     private readonly router: Router,
     private readonly cdr: ChangeDetectorRef
   ) {}
@@ -297,14 +311,21 @@ export class NewInvoice implements OnInit {
     this.invoiceForm.get('contact')?.valueChanges.subscribe(() => {
       this.syncInvoiceTypeForSelectedContact();
       this.validateContactInvoiceTypeMatch();
+      this.dueDateManuallyOverridden = false;
+      this.applyDefaultDueDateFromTerms();
     });
 
     this.invoiceForm.get('type')?.valueChanges.subscribe(() => {
       this.validateContactInvoiceTypeMatch();
       this.updateInvoiceNumberValidation();
+      this.dueDateManuallyOverridden = false;
+      this.applyDefaultDueDateFromTerms();
     });
 
     this.invoiceForm.get('date')?.valueChanges.subscribe((newIssueDate) => {
+      if (!this.dueDateManuallyOverridden && this.applyDefaultDueDateFromTerms()) {
+        return;
+      }
       this.validateInvoiceDates();
       const dueDateVal = this.invoiceForm.get('dueDate')?.value;
       if (newIssueDate && dueDateVal) {
@@ -321,6 +342,7 @@ export class NewInvoice implements OnInit {
     });
 
     this.invoiceForm.get('dueDate')?.valueChanges.subscribe(() => {
+      this.dueDateManuallyOverridden = true;
       this.validateInvoiceDates();
     });
 
@@ -343,9 +365,68 @@ export class NewInvoice implements OnInit {
 
     this.updateInvoiceNumberValidation();
     this.loadInvoiceMetadata();
+    this.loadOrganizationPaymentTerms();
     this.loadContacts();
     this.loadAccounts();
     this.loadCatalogLineItems();
+  }
+
+  loadOrganizationPaymentTerms(): void {
+    this.organizationService.getPaymentTerms().subscribe({
+      next: (res) => {
+        if (res?.success && 'data' in res) {
+          this.orgPaymentTerms = (res.data as PaymentTerms) || null;
+          if (!this.dueDateManuallyOverridden) {
+            this.applyDefaultDueDateFromTerms();
+          }
+          this.cdr.markForCheck();
+        }
+      },
+      error: () => {
+        this.orgPaymentTerms = null;
+      },
+    });
+  }
+
+  get effectivePaymentTermResolution(): EffectivePaymentTermResolution {
+    const selectedContact = this.getSelectedContact();
+    return resolveEffectivePaymentTerm(
+      this.orgPaymentTerms,
+      selectedContact?.paymentTerms,
+      this.isCurrentTypeSupplierInvoice
+    );
+  }
+
+  get activePaymentTermHint(): string | null {
+    const res = this.effectivePaymentTermResolution;
+    if (!res.term) {
+      return null;
+    }
+    const kind = this.isCurrentTypeSupplierInvoice ? 'bills' : 'sales';
+    const prefix = res.source === 'CONTACT' ? 'Contact terms' : 'Org default';
+    return `${prefix}: ${formatPaymentTermSummary(res.term, kind)}`;
+  }
+
+  applyDefaultDueDateFromTerms(force = false): boolean {
+    const resolution = this.effectivePaymentTermResolution;
+    if (!resolution.term) {
+      return false;
+    }
+    const issueDateVal = this.invoiceForm?.get('date')?.value;
+    if (!issueDateVal) {
+      return false;
+    }
+    const computedDue = calculateDueDateFromTerm(issueDateVal, resolution.term);
+    if (!computedDue) {
+      return false;
+    }
+    if (force) {
+      this.dueDateManuallyOverridden = false;
+    }
+    this.invoiceForm.get('dueDate')?.setValue(computedDue, { emitEvent: false });
+    this.validateInvoiceDates();
+    this.cdr.markForCheck();
+    return true;
   }
 
   loadCatalogLineItems(): void {
@@ -412,6 +493,9 @@ export class NewInvoice implements OnInit {
             this.syncInvoiceTypeForSelectedContact();
             this.validateContactInvoiceTypeMatch();
             this.updateInvoiceNumberValidation();
+            if (!this.dueDateManuallyOverridden) {
+              this.applyDefaultDueDateFromTerms();
+            }
           }
 
           if (metadata.lineAmountTypes && metadata.lineAmountTypes.length > 0) {
@@ -451,7 +535,8 @@ export class NewInvoice implements OnInit {
                 typeInitials,
                 displayName: typeInitials ? `${c.contactName} (${typeInitials})` : c.contactName,
                 accountNumber: c.accountNumber || undefined,
-                emailAddress: c.emailAddress || undefined
+                emailAddress: c.emailAddress || undefined,
+                paymentTerms: c.paymentTerms || null
               };
             });
             if (selectContactName) {

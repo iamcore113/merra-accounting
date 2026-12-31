@@ -1,7 +1,7 @@
 import { Component, OnInit, ChangeDetectorRef, inject } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { ActivatedRoute, Router, RouterModule } from '@angular/router';
-import { FormBuilder, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
+import { FormBuilder, FormGroup, FormsModule, ReactiveFormsModule, Validators } from '@angular/forms';
 import { ButtonModule } from 'primeng/button';
 import { TagModule } from 'primeng/tag';
 import { SkeletonModule } from 'primeng/skeleton';
@@ -16,9 +16,22 @@ import { ContactService } from '../../../../shared/services/contact-service';
 import { InvoiceReminderService } from '../../../../shared/services/invoice-reminder-service';
 import { LocalStorageService } from '../../../../shared/services/local-storage-service';
 import { NetworkKeyService } from '../../../../shared/services/network-key-service';
+import { OrganizationService } from '../../../../shared/services/organization-service';
 import { ContactDetailResponse, UpdateContactRequest } from '../../../../shared/models/contacts';
+import { PaymentTermRule, PaymentTerms, PaymentTermTypes } from '../../../../shared/models/organization';
 import { ResolveNetworkKeyResponse } from '../../../../shared/models/network-key';
 import { Config, SuccessResponse } from '../../../../shared/models/api_response';
+import { PaymentTermsReminder } from '../../../../shared/components/payment-terms-reminder/payment-terms-reminder';
+import {
+  PAYMENT_TERM_TYPE_OPTIONS,
+  calculateDueDateFromTerm,
+  formatPaymentTermSummary,
+  formatPreviewDate,
+  getDayBoundsForType,
+  getPaymentTermTypeOption,
+  isTermConfigured,
+  validatePaymentTermRule,
+} from '../../../../shared/utils/payment-terms.util';
 
 @Component({
   selector: 'app-contact-detail',
@@ -26,6 +39,7 @@ import { Config, SuccessResponse } from '../../../../shared/models/api_response'
   imports: [
     CommonModule,
     RouterModule,
+    FormsModule,
     ReactiveFormsModule,
     ButtonModule,
     TagModule,
@@ -35,6 +49,7 @@ import { Config, SuccessResponse } from '../../../../shared/models/api_response'
     CheckboxModule,
     SelectModule,
     DialogModule,
+    PaymentTermsReminder,
   ],
   templateUrl: './contact-detail.html',
   styleUrl: './contact-detail.scss',
@@ -47,6 +62,7 @@ export class ContactDetail implements OnInit {
   private readonly invoiceReminderService = inject(InvoiceReminderService);
   private readonly localStorage = inject(LocalStorageService);
   private readonly networkKeyService = inject(NetworkKeyService);
+  private readonly organizationService = inject(OrganizationService);
   private readonly messageService = inject(MessageService);
   private readonly cdr = inject(ChangeDetectorRef);
 
@@ -73,6 +89,14 @@ export class ContactDetail implements OnInit {
   isDeleting = false;
   canManageInvoiceReminders = false;
 
+  // Payment Terms state (Contact-level overrides + Organization defaults for reference)
+  readonly paymentTermTypeOptions = PAYMENT_TERM_TYPE_OPTIONS;
+  orgPaymentTerms: PaymentTerms | null = null;
+  salesTermType: PaymentTermTypes | null = null;
+  salesTermDay: number | null = null;
+  billsTermType: PaymentTermTypes | null = null;
+  billsTermDay: number | null = null;
+
   readonly statusOptions = [
     { label: 'Active', value: 'ACTIVE' },
     { label: 'Archived', value: 'ARCHIVED' },
@@ -96,6 +120,17 @@ export class ContactDetail implements OnInit {
         error: () => {
           this.canManageInvoiceReminders = false;
           this.cdr.markForCheck();
+        },
+      });
+      this.organizationService.getPaymentTerms().subscribe({
+        next: (res: Config) => {
+          if (res?.success && 'data' in res) {
+            this.orgPaymentTerms = (res.data as PaymentTerms) || null;
+            this.cdr.markForCheck();
+          }
+        },
+        error: () => {
+          this.orgPaymentTerms = null;
         },
       });
     }
@@ -185,6 +220,145 @@ export class ContactDetail implements OnInit {
     } else {
       this.resolvedCounterparty = null;
     }
+
+    this.salesTermType = c.paymentTerms?.sales?.type ?? null;
+    this.salesTermDay = c.paymentTerms?.sales?.day ?? null;
+    this.billsTermType = c.paymentTerms?.bills?.type ?? null;
+    this.billsTermDay = c.paymentTerms?.bills?.day ?? null;
+  }
+
+  private normalizeNullableNumber(value: number | string | null | undefined): number | null {
+    if (value === null || value === undefined || String(value).trim() === '') {
+      return null;
+    }
+    const parsed = Number(value);
+    return Number.isNaN(parsed) ? null : parsed;
+  }
+
+  private buildTermRule(day: number | null, type: PaymentTermTypes | null): PaymentTermRule | null {
+    const normalized = this.normalizeNullableNumber(day);
+    if (!type || normalized === null) {
+      return null;
+    }
+    return { day: Math.trunc(normalized), type };
+  }
+
+  get salesDayBounds(): { min: number; max: number } {
+    return getDayBoundsForType(this.salesTermType);
+  }
+
+  get billsDayBounds(): { min: number; max: number } {
+    return getDayBoundsForType(this.billsTermType);
+  }
+
+  get salesDayLabel(): string {
+    return getPaymentTermTypeOption(this.salesTermType)?.dayLabel || 'Day / Days';
+  }
+
+  get billsDayLabel(): string {
+    return getPaymentTermTypeOption(this.billsTermType)?.dayLabel || 'Day / Days';
+  }
+
+  get salesDayPlaceholder(): string {
+    return getPaymentTermTypeOption(this.salesTermType)?.dayPlaceholder || 'e.g. 20';
+  }
+
+  get billsDayPlaceholder(): string {
+    return getPaymentTermTypeOption(this.billsTermType)?.dayPlaceholder || 'e.g. 14';
+  }
+
+  get salesPaymentTermError(): string | null {
+    if (!this.editForm?.get('isCustomer')?.value) return null;
+    return validatePaymentTermRule(this.salesTermDay, this.salesTermType, 'Sales');
+  }
+
+  get billsPaymentTermError(): string | null {
+    if (!this.editForm?.get('isSupplier')?.value) return null;
+    return validatePaymentTermRule(this.billsTermDay, this.billsTermType, 'Bills');
+  }
+
+  get hasCustomSalesTerms(): boolean {
+    return isTermConfigured(this.contact?.paymentTerms?.sales);
+  }
+
+  get hasCustomBillsTerms(): boolean {
+    return isTermConfigured(this.contact?.paymentTerms?.bills);
+  }
+
+  get effectiveSalesTermsLabel(): string {
+    if (this.hasCustomSalesTerms) {
+      return formatPaymentTermSummary(this.contact?.paymentTerms?.sales, 'sales');
+    }
+    return formatPaymentTermSummary(this.orgPaymentTerms?.sales, 'sales');
+  }
+
+  get effectiveBillsTermsLabel(): string {
+    if (this.hasCustomBillsTerms) {
+      return formatPaymentTermSummary(this.contact?.paymentTerms?.bills, 'bills');
+    }
+    return formatPaymentTermSummary(this.orgPaymentTerms?.bills, 'bills');
+  }
+
+  get orgSalesDefaultSummary(): string {
+    return formatPaymentTermSummary(this.orgPaymentTerms?.sales, 'sales');
+  }
+
+  get orgBillsDefaultSummary(): string {
+    return formatPaymentTermSummary(this.orgPaymentTerms?.bills, 'bills');
+  }
+
+  get salesTermPreview(): string {
+    const rule = this.buildTermRule(this.salesTermDay, this.salesTermType);
+    if (!rule || this.salesPaymentTermError) return '';
+    const due = formatPreviewDate(calculateDueDateFromTerm(new Date(), rule));
+    return `${formatPaymentTermSummary(rule, 'sales')} (invoice today → due ${due})`;
+  }
+
+  get billsTermPreview(): string {
+    const rule = this.buildTermRule(this.billsTermDay, this.billsTermType);
+    if (!rule || this.billsPaymentTermError) return '';
+    const due = formatPreviewDate(calculateDueDateFromTerm(new Date(), rule));
+    return `${formatPaymentTermSummary(rule, 'bills')} (bill today → due ${due})`;
+  }
+
+  onSalesTermTypeChange(nextType: PaymentTermTypes | null): void {
+    this.salesTermType = nextType;
+    if (!nextType) {
+      this.salesTermDay = null;
+      return;
+    }
+    const bounds = getDayBoundsForType(nextType);
+    const current = this.normalizeNullableNumber(this.salesTermDay);
+    if (current === null) {
+      this.salesTermDay = bounds.min === 1 ? 20 : 30;
+    } else if (current < bounds.min || current > bounds.max) {
+      this.salesTermDay = Math.min(Math.max(current, bounds.min), bounds.max);
+    }
+  }
+
+  onBillsTermTypeChange(nextType: PaymentTermTypes | null): void {
+    this.billsTermType = nextType;
+    if (!nextType) {
+      this.billsTermDay = null;
+      return;
+    }
+    const bounds = getDayBoundsForType(nextType);
+    const current = this.normalizeNullableNumber(this.billsTermDay);
+    if (current === null) {
+      this.billsTermDay = bounds.min === 1 ? 15 : 30;
+    } else if (current < bounds.min || current > bounds.max) {
+      this.billsTermDay = Math.min(Math.max(current, bounds.min), bounds.max);
+    }
+  }
+
+  clearSalesPaymentTerm(): void {
+    this.salesTermType = null;
+    this.salesTermDay = null;
+  }
+
+  clearBillsPaymentTerm(): void {
+    this.billsTermType = null;
+    this.billsTermDay = null;
   }
 
   get currentPrefix(): 'CUST' | 'SUP' | 'BOTH' {
@@ -381,6 +555,21 @@ export class ContactDetail implements OnInit {
 
     if (!this.contactId) return;
 
+    const paymentTermErr = this.salesPaymentTermError || this.billsPaymentTermError;
+    if (paymentTermErr) {
+      this.messageService.add({
+        severity: 'warn',
+        summary: 'Invalid Payment Terms',
+        detail: paymentTermErr,
+      });
+      return;
+    }
+
+    const salesRule = isCustomer ? this.buildTermRule(this.salesTermDay, this.salesTermType) : null;
+    const billsRule = isSupplier ? this.buildTermRule(this.billsTermDay, this.billsTermType) : null;
+    const paymentTerms: PaymentTerms | null =
+      salesRule || billsRule ? { sales: salesRule, bills: billsRule } : null;
+
     this.isSaving = true;
     const formValue = { ...this.editForm.value };
     const suffix = formValue.accountNumberSuffix?.trim();
@@ -401,6 +590,7 @@ export class ContactDetail implements OnInit {
       excludeFromInvoiceReminders: this.canManageInvoiceReminders
         ? (isCustomer ? !!formValue.excludeFromInvoiceReminders : false)
         : undefined,
+      paymentTerms,
     };
 
     this.contactService.updateContact(this.contactId, payload).subscribe({

@@ -2,6 +2,8 @@ package org.merra.repositories.projections;
 
 import java.util.UUID;
 
+import org.merra.entities.embedded.PaymentTermsEmb;
+
 public interface ContactsByOrganizationSelection {
 	String getOrganizationName();
 	UUID getId();
@@ -17,4 +19,5 @@ public interface ContactsByOrganizationSelection {
 	String getCounterPartyName();
 	String getCounterpartyKey();
 	Boolean getExcludeFromInvoiceReminders();
+	PaymentTermsEmb getPaymentTerms();
 }

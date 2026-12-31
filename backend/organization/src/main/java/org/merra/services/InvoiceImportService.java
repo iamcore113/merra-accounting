@@ -25,6 +25,7 @@ import org.merra.dto.InvoiceImportPreviewResponse;
 import org.merra.dto.InvoiceImportPreviewRow;
 import org.merra.dto.InvoiceImportRowCandidate;
 import org.merra.entities.Account;
+import org.merra.entities.Contact;
 import org.merra.entities.Invoice;
 import org.merra.entities.InvoiceType;
 import org.merra.entities.LineItem;
@@ -39,6 +40,7 @@ import org.merra.repositories.UserWorkspaceStateRepository;
 import org.merra.repositories.projections.ContactsByOrganizationSelection;
 import org.merra.security.OrganizationAccessGuard;
 import org.merra.utilities.InvoiceConstants;
+import org.merra.utilities.PaymentTermsCalculator;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.web.multipart.MultipartFile;
@@ -378,7 +380,7 @@ public class InvoiceImportService {
 
 			// Dates
 			LocalDate issueDate = parseDate(trimOrNull(raw.issueDate()), today, "Issue Date", errors);
-			LocalDate defaultDue = issueDate != null ? (issueDate.plusDays(30).isBefore(today) ? today : issueDate.plusDays(30)) : today.plusDays(30);
+			LocalDate defaultDue = computeDefaultImportDueDate(org, matchedContact, "SUPPLIER".equals(invoiceType), issueDate, today);
 			LocalDate dueDate = parseDate(trimOrNull(raw.dueDate()), defaultDue, "Due Date", errors);
 			if (dueDate != null && dueDate.isBefore(today)) {
 				errors.add("Due Date must be today or a future date.");
@@ -616,6 +618,26 @@ public class InvoiceImportService {
 			return InvoiceConstants.INVOICE_LINE_AMOUNT_TYPE_NOTAX;
 		}
 		return upper;
+	}
+
+	private static LocalDate computeDefaultImportDueDate(
+			Organization org,
+			ContactsByOrganizationSelection matchedContact,
+			boolean isSupplierInvoice,
+			LocalDate issueDate,
+			LocalDate today) {
+		LocalDate baseDate = issueDate != null ? issueDate : today;
+		Contact contactStub = null;
+		if (matchedContact != null && matchedContact.getPaymentTerms() != null) {
+			contactStub = new Contact();
+			contactStub.setPaymentTerms(matchedContact.getPaymentTerms());
+		}
+		LocalDate resolved = PaymentTermsCalculator.resolveDefaultDueDate(org, contactStub, isSupplierInvoice, baseDate);
+		if (resolved != null) {
+			return resolved.isBefore(today) ? today : resolved;
+		}
+		LocalDate fallback = baseDate.plusDays(30);
+		return fallback.isBefore(today) ? today : fallback;
 	}
 
 	private static LocalDate parseDate(String raw, LocalDate fallback, String fieldName, List<String> errors) {

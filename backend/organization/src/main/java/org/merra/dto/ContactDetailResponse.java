@@ -21,6 +21,7 @@ public record ContactDetailResponse(
         String counterPartyName,
         String counterpartyKey,
         Boolean excludeFromInvoiceReminders,
+        PaymentTermsDto paymentTerms,
         LocalDateTime createdAt,
         LocalDateTime updatedAt
 ) {

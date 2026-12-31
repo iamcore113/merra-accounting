@@ -35,7 +35,8 @@ public interface ContactRepository extends JpaRepository<Contact, UUID> {
 				cp.id AS counterPartyId,
 				cp.displayName AS counterPartyName,
 				c.counterpartyKey AS counterpartyKey,
-				c.excludeFromInvoiceReminders AS excludeFromInvoiceReminders
+				c.excludeFromInvoiceReminders AS excludeFromInvoiceReminders,
+				c.paymentTerms AS paymentTerms
 			FROM
 				Contact c
 			JOIN
@@ -63,7 +64,8 @@ public interface ContactRepository extends JpaRepository<Contact, UUID> {
 						cp.id AS counterPartyId,
 						cp.displayName AS counterPartyName,
 						c.counterpartyKey AS counterpartyKey,
-						c.excludeFromInvoiceReminders AS excludeFromInvoiceReminders
+						c.excludeFromInvoiceReminders AS excludeFromInvoiceReminders,
+						c.paymentTerms AS paymentTerms
 					FROM Contact c
 					JOIN c.organization o
 					LEFT JOIN c.counterParty cp

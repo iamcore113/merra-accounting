@@ -1,3 +1,5 @@
+import { PaymentTerms } from './organization';
+
 // Corresponds to: backend/organization/src/main/java/org/merra/dto/ContactsByOrganizationResponse.java
 export interface ContactsByOrganizationResponse {
 	organizationName?: string;
@@ -14,6 +16,7 @@ export interface ContactsByOrganizationResponse {
 	counterPartyName?: string | null;
 	counterpartyKey?: string | null;
 	excludeFromInvoiceReminders?: boolean;
+	paymentTerms?: PaymentTerms | null;
 }
 
 export type ContactsByOrganizationList = ContactsByOrganizationResponse[];
@@ -41,6 +44,7 @@ export interface CreateContactRequest {
 	isTenant?: boolean;
 	counterpartyKey?: string | null;
 	excludeFromInvoiceReminders?: boolean;
+	paymentTerms?: PaymentTerms | null;
 }
 
 export interface ContactResponse {
@@ -71,6 +75,7 @@ export interface ContactDetailResponse {
 	counterPartyName?: string | null;
 	counterpartyKey?: string | null;
 	excludeFromInvoiceReminders?: boolean;
+	paymentTerms?: PaymentTerms | null;
 	createdAt?: string | null;
 	updatedAt?: string | null;
 }
@@ -90,6 +95,7 @@ export interface UpdateContactRequest {
 	isTenant?: boolean;
 	counterpartyKey?: string | null;
 	excludeFromInvoiceReminders?: boolean;
+	paymentTerms?: PaymentTerms | null;
 }
 
 export type ContactImportDuplicateStrategy = 'SKIP' | 'FAIL';

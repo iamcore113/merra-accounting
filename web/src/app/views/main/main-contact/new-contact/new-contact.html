@@ -303,6 +303,134 @@
 
       <div class="section-divider"></div>
 
+      <!-- Section 3.5: Contact Payment Terms -->
+      <div class="form-section">
+        <div class="section-header">
+          <i class="pi pi-receipt section-icon"></i>
+          <div>
+            <h3 class="section-title">Payment Terms</h3>
+            <p class="section-subtitle">Optional contact-specific terms that override your organization defaults</p>
+          </div>
+        </div>
+
+        @if (!contactForm.get('isCustomer')?.value && !contactForm.get('isSupplier')?.value) {
+          <p class="payment-terms-empty-hint">Select Customer or Supplier above to configure contact-specific payment terms.</p>
+        } @else {
+          <app-payment-terms-reminder [compact]="true"></app-payment-terms-reminder>
+          <div class="contact-terms-grid">
+            @if (contactForm.get('isCustomer')?.value) {
+              <div class="contact-term-box">
+                <div class="term-box-header">
+                  <div>
+                    <span class="term-role-pill sales">Sales (Customer)</span>
+                    <p class="term-default-note">Org default: <strong>{{ orgSalesDefaultSummary }}</strong></p>
+                  </div>
+                  @if (salesTermType || salesTermDay !== null) {
+                    <button type="button" class="term-clear-link" (click)="clearSalesPaymentTerm()">
+                      <i class="pi pi-times"></i> Use default
+                    </button>
+                  }
+                </div>
+                <div class="term-inputs-row">
+                  <div class="form-field-wrapper">
+                    <label class="field-label" for="new-contact-sales-type">Term Type</label>
+                    <p-select
+                      inputId="new-contact-sales-type"
+                      [ngModel]="salesTermType"
+                      [ngModelOptions]="{ standalone: true }"
+                      (ngModelChange)="onSalesTermTypeChange($event)"
+                      [options]="paymentTermTypeOptions"
+                      optionLabel="label"
+                      optionValue="value"
+                      [showClear]="true"
+                      placeholder="Use organization default"
+                      [size]="'small'"
+                      styleClass="w-full"
+                      appendTo="body"></p-select>
+                  </div>
+                  <div class="form-field-wrapper">
+                    <label class="field-label" for="new-contact-sales-day">{{ salesDayLabel }}</label>
+                    <input
+                      id="new-contact-sales-day"
+                      pInputText
+                      [pSize]="'small'"
+                      type="number"
+                      [min]="salesDayBounds.min"
+                      [max]="salesDayBounds.max"
+                      [disabled]="!salesTermType"
+                      [placeholder]="salesDayPlaceholder"
+                      [(ngModel)]="salesTermDay"
+                      [ngModelOptions]="{ standalone: true }"
+                      class="w-full" />
+                  </div>
+                </div>
+                @if (salesPaymentTermError) {
+                  <small class="field-error">{{ salesPaymentTermError }}</small>
+                } @else if (salesTermPreview) {
+                  <small class="term-preview-line"><i class="pi pi-calendar-clock"></i> {{ salesTermPreview }}</small>
+                }
+              </div>
+            }
+
+            @if (contactForm.get('isSupplier')?.value) {
+              <div class="contact-term-box">
+                <div class="term-box-header">
+                  <div>
+                    <span class="term-role-pill bills">Bills (Supplier)</span>
+                    <p class="term-default-note">Org default: <strong>{{ orgBillsDefaultSummary }}</strong></p>
+                  </div>
+                  @if (billsTermType || billsTermDay !== null) {
+                    <button type="button" class="term-clear-link" (click)="clearBillsPaymentTerm()">
+                      <i class="pi pi-times"></i> Use default
+                    </button>
+                  }
+                </div>
+                <div class="term-inputs-row">
+                  <div class="form-field-wrapper">
+                    <label class="field-label" for="new-contact-bills-type">Term Type</label>
+                    <p-select
+                      inputId="new-contact-bills-type"
+                      [ngModel]="billsTermType"
+                      [ngModelOptions]="{ standalone: true }"
+                      (ngModelChange)="onBillsTermTypeChange($event)"
+                      [options]="paymentTermTypeOptions"
+                      optionLabel="label"
+                      optionValue="value"
+                      [showClear]="true"
+                      placeholder="Use organization default"
+                      [size]="'small'"
+                      styleClass="w-full"
+                      appendTo="body"></p-select>
+                  </div>
+                  <div class="form-field-wrapper">
+                    <label class="field-label" for="new-contact-bills-day">{{ billsDayLabel }}</label>
+                    <input
+                      id="new-contact-bills-day"
+                      pInputText
+                      [pSize]="'small'"
+                      type="number"
+                      [min]="billsDayBounds.min"
+                      [max]="billsDayBounds.max"
+                      [disabled]="!billsTermType"
+                      [placeholder]="billsDayPlaceholder"
+                      [(ngModel)]="billsTermDay"
+                      [ngModelOptions]="{ standalone: true }"
+                      class="w-full" />
+                  </div>
+                </div>
+                @if (billsPaymentTermError) {
+                  <small class="field-error">{{ billsPaymentTermError }}</small>
+                } @else if (billsTermPreview) {
+                  <small class="term-preview-line"><i class="pi pi-calendar-clock"></i> {{ billsTermPreview }}</small>
+                }
+              </div>
+            }
+          </div>
+        }
+      </div>
+
+      <div class="section-divider"></div>
+
       <!-- Section 4: Advanced Settings -->
       <div class="form-section">
         <button

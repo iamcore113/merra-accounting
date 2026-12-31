@@ -11,9 +11,9 @@ import org.hibernate.annotations.TimeZoneStorageType;
 import org.hibernate.type.SqlTypes;
 import org.merra.embedded.PhoneDetailsEmb;
 import org.merra.entities.embedded.ContactAddressEmb;
+import org.merra.entities.embedded.PaymentTermsEmb;
 import org.merra.entities.templates.TenantAuditableEntity;
 
-import jakarta.persistence.CascadeType;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.FetchType;
@@ -112,10 +112,10 @@ public class Contact extends TenantAuditableEntity {
 	@Column(name = "address", columnDefinition = "jsonb")
 	private List<ContactAddressEmb> address;
 
-	// Returned in GET response, not in POST/PUT
-	@ManyToOne(cascade = CascadeType.ALL, fetch = FetchType.EAGER)
-	@JoinColumn(name = "payment_terms", referencedColumnName = "payment_term_id")
-	private PaymentTerms paymentTerms;
+	// Optional contact-level payment terms override (Bills / Sales)
+	@JdbcTypeCode(SqlTypes.JSON)
+	@Column(name = "payment_terms", columnDefinition = "jsonb")
+	private PaymentTermsEmb paymentTerms;
 
 	// Returned in GET response, not in POST/PUT
 	@Column(name = "updated_date_utc")
@@ -263,11 +263,11 @@ public class Contact extends TenantAuditableEntity {
 		this.address = address;
 	}
 
-	public PaymentTerms getPaymentTerms() {
+	public PaymentTermsEmb getPaymentTerms() {
 		return paymentTerms;
 	}
 
-	public void setPaymentTerms(PaymentTerms paymentTerms) {
+	public void setPaymentTerms(PaymentTermsEmb paymentTerms) {
 		this.paymentTerms = paymentTerms;
 	}
 

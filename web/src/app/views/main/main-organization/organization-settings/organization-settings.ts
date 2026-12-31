@@ -16,6 +16,7 @@ import { DialogService } from 'primeng/dynamicdialog';
 import { MessageService } from 'primeng/api';
 
 import { Dialog, DialogData } from '../../../../shared/components/dialog/dialog';
+import { PaymentTermsReminder } from '../../../../shared/components/payment-terms-reminder/payment-terms-reminder';
 import { OrganizationService } from '../../../../shared/services/organization-service';
 import { NetworkKeyService } from '../../../../shared/services/network-key-service';
 import { InvitationService } from '../../../../shared/services/invitation-service';
@@ -33,8 +34,20 @@ import {
   CurrentOrganizationResponseFinancialYear,
   CurrentOrganizationResponseContactAddress,
   CurrentOrganizationResponseExternalLink,
+  PaymentTermRule,
+  PaymentTerms,
+  PaymentTermTypes,
   PrincipalDetailsResponse
 } from '../../../../shared/models/organization';
+import {
+  PAYMENT_TERM_TYPE_OPTIONS,
+  calculateDueDateFromTerm,
+  formatPaymentTermSummary,
+  formatPreviewDate,
+  getDayBoundsForType,
+  getPaymentTermTypeOption,
+  validatePaymentTermRule
+} from '../../../../shared/utils/payment-terms.util';
 import { NetworkKeyResponse } from '../../../../shared/models/network-key';
 import { InvitationResponse, ORGANIZATION_INVITATION_ROLES } from '../../../../shared/models/invitation';
 import { InvoiceReminderContactResponse, InvoiceReminderSettingsResponse } from '../../../../shared/models/invoice-reminders';
@@ -76,7 +89,8 @@ export interface SocialPlatformOption {
     FormsModule,
     ReactiveFormsModule,
     DatePipe,
-    TitleCasePipe
+    TitleCasePipe,
+    PaymentTermsReminder
   ],
   templateUrl: './organization-settings.html',
   styleUrl: './organization-settings.scss',
@@ -176,23 +190,16 @@ export class OrganizationSettings implements OnInit {
 
   isOrganizationActive = true;
 
-  // Payment Terms state
-  paymentTermPresets = [
-    { label: 'Due on Receipt', value: 'DUE_ON_RECEIPT', days: 0, type: 'DAYSAFTERBILLDATE' },
-    { label: 'Net 15 (15 days after invoice)', value: 'NET_15', days: 15, type: 'DAYSAFTERBILLDATE' },
-    { label: 'Net 30 (30 days after invoice)', value: 'NET_30', days: 30, type: 'DAYSAFTERBILLDATE' },
-    { label: 'Net 60 (60 days after invoice)', value: 'NET_60', days: 60, type: 'DAYSAFTERBILLDATE' },
-    { label: 'End of Current Month', value: 'CURRENT_MONTH', days: 0, type: 'OFCURRENTMONTH' },
-    { label: 'End of Following Month', value: 'FOLLOWING_MONTH', days: 0, type: 'OFFOLLOWINGMONTH' },
-    { label: 'Custom Days', value: 'CUSTOM', days: 30, type: 'DAYSAFTERBILLDATE' }
-  ];
-  selectedPaymentTermPreset = 'NET_30';
-  paymentTermDays = 30;
-  paymentTermType = 'DAYSAFTERBILLDATE';
-  paymentInstructions = 'Payment is due within agreed terms. Thank you for your business.';
-  private originalPaymentTermPreset = 'NET_30';
-  private originalPaymentTermDays = 30;
-  private originalPaymentInstructions = 'Payment is due within agreed terms. Thank you for your business.';
+  // Payment Terms state (Bills & Sales)
+  readonly paymentTermTypeOptions = PAYMENT_TERM_TYPE_OPTIONS;
+  billsTermType: PaymentTermTypes | null = null;
+  billsTermDay: number | null = null;
+  salesTermType: PaymentTermTypes | null = null;
+  salesTermDay: number | null = null;
+  private originalBillsTermType: PaymentTermTypes | null = null;
+  private originalBillsTermDay: number | null = null;
+  private originalSalesTermType: PaymentTermTypes | null = null;
+  private originalSalesTermDay: number | null = null;
 
   // External Links state (strictly Facebook, X (Twitter), Instagram, and LinkedIn)
   readonly externalLinkPlatforms: SocialPlatformOption[] = [
@@ -356,6 +363,7 @@ export class OrganizationSettings implements OnInit {
 
           this.addresses = [...(this.currentOrganization.address?.addresses || [])];
           this.syncExternalLinksFromResponse(this.currentOrganization.externalLinks || []);
+          this.syncPaymentTermsFromResponse(this.currentOrganization.paymentTerms);
           this.isOrganizationActive = this.currentOrganization.status === 'ACTIVE_ACCOUNT';
           this.loadCurrentUserRoleAndReminders(this.currentOrganization.organizationId);
 
@@ -507,10 +515,141 @@ export class OrganizationSettings implements OnInit {
 
   hasPaymentTermsChanged(): boolean {
     return (
-      this.selectedPaymentTermPreset !== this.originalPaymentTermPreset ||
-      this.paymentTermDays !== this.originalPaymentTermDays ||
-      this.paymentInstructions !== this.originalPaymentInstructions
+      this.billsTermType !== this.originalBillsTermType ||
+      this.normalizeNullableNumber(this.billsTermDay) !== this.originalBillsTermDay ||
+      this.salesTermType !== this.originalSalesTermType ||
+      this.normalizeNullableNumber(this.salesTermDay) !== this.originalSalesTermDay
     );
+  }
+
+  private normalizeNullableNumber(value: number | string | null | undefined): number | null {
+    if (value === null || value === undefined || String(value).trim() === '') {
+      return null;
+    }
+    const parsed = Number(value);
+    return Number.isNaN(parsed) ? null : parsed;
+  }
+
+  private syncPaymentTermsFromResponse(terms?: PaymentTerms | null): void {
+    this.billsTermType = terms?.bills?.type ?? null;
+    this.billsTermDay = terms?.bills?.day ?? null;
+    this.salesTermType = terms?.sales?.type ?? null;
+    this.salesTermDay = terms?.sales?.day ?? null;
+
+    this.originalBillsTermType = this.billsTermType;
+    this.originalBillsTermDay = this.billsTermDay;
+    this.originalSalesTermType = this.salesTermType;
+    this.originalSalesTermDay = this.salesTermDay;
+  }
+
+  get billsDayBounds(): { min: number; max: number } {
+    return getDayBoundsForType(this.billsTermType);
+  }
+
+  get salesDayBounds(): { min: number; max: number } {
+    return getDayBoundsForType(this.salesTermType);
+  }
+
+  get billsDayLabel(): string {
+    return getPaymentTermTypeOption(this.billsTermType)?.dayLabel || 'Day / Days';
+  }
+
+  get salesDayLabel(): string {
+    return getPaymentTermTypeOption(this.salesTermType)?.dayLabel || 'Day / Days';
+  }
+
+  get billsDayPlaceholder(): string {
+    return getPaymentTermTypeOption(this.billsTermType)?.dayPlaceholder || 'e.g. 14';
+  }
+
+  get salesDayPlaceholder(): string {
+    return getPaymentTermTypeOption(this.salesTermType)?.dayPlaceholder || 'e.g. 20';
+  }
+
+  get billsPaymentTermError(): string | null {
+    return validatePaymentTermRule(this.billsTermDay, this.billsTermType, 'Bills');
+  }
+
+  get salesPaymentTermError(): string | null {
+    return validatePaymentTermRule(this.salesTermDay, this.salesTermType, 'Sales');
+  }
+
+  get isPaymentTermsValid(): boolean {
+    return !this.billsPaymentTermError && !this.salesPaymentTermError;
+  }
+
+  private buildPaymentTermRule(day: number | null, type: PaymentTermTypes | null): PaymentTermRule | null {
+    const normalizedDay = this.normalizeNullableNumber(day);
+    if (!type || normalizedDay === null) {
+      return null;
+    }
+    return { day: Math.trunc(normalizedDay), type };
+  }
+
+  get billsTermSummary(): string {
+    const rule = this.buildPaymentTermRule(this.billsTermDay, this.billsTermType);
+    return formatPaymentTermSummary(rule, 'bills');
+  }
+
+  get salesTermSummary(): string {
+    const rule = this.buildPaymentTermRule(this.salesTermDay, this.salesTermType);
+    return formatPaymentTermSummary(rule, 'sales');
+  }
+
+  get billsExampleDueDate(): string {
+    if (this.billsPaymentTermError) return '—';
+    const rule = this.buildPaymentTermRule(this.billsTermDay, this.billsTermType);
+    return formatPreviewDate(calculateDueDateFromTerm(new Date(), rule));
+  }
+
+  get salesExampleDueDate(): string {
+    if (this.salesPaymentTermError) return '—';
+    const rule = this.buildPaymentTermRule(this.salesTermDay, this.salesTermType);
+    return formatPreviewDate(calculateDueDateFromTerm(new Date(), rule));
+  }
+
+  get todayPreviewDate(): string {
+    return formatPreviewDate(new Date());
+  }
+
+  onBillsTermTypeChange(nextType: PaymentTermTypes | null): void {
+    this.billsTermType = nextType;
+    if (!nextType) {
+      this.billsTermDay = null;
+      return;
+    }
+    const bounds = getDayBoundsForType(nextType);
+    const current = this.normalizeNullableNumber(this.billsTermDay);
+    if (current === null) {
+      this.billsTermDay = bounds.min === 1 ? 15 : 30;
+    } else if (current < bounds.min || current > bounds.max) {
+      this.billsTermDay = Math.min(Math.max(current, bounds.min), bounds.max);
+    }
+  }
+
+  onSalesTermTypeChange(nextType: PaymentTermTypes | null): void {
+    this.salesTermType = nextType;
+    if (!nextType) {
+      this.salesTermDay = null;
+      return;
+    }
+    const bounds = getDayBoundsForType(nextType);
+    const current = this.normalizeNullableNumber(this.salesTermDay);
+    if (current === null) {
+      this.salesTermDay = bounds.min === 1 ? 20 : 30;
+    } else if (current < bounds.min || current > bounds.max) {
+      this.salesTermDay = Math.min(Math.max(current, bounds.min), bounds.max);
+    }
+  }
+
+  clearBillsPaymentTerm(): void {
+    this.billsTermType = null;
+    this.billsTermDay = null;
+  }
+
+  clearSalesPaymentTerm(): void {
+    this.salesTermType = null;
+    this.salesTermDay = null;
   }
 
   getOrganizationTypeName(): string {
@@ -1046,39 +1185,47 @@ export class OrganizationSettings implements OnInit {
     });
   }
 
-  onPaymentTermPresetChange(presetValue: string): void {
-    const found = this.paymentTermPresets.find((p) => p.value === presetValue);
-    if (found) {
-      this.paymentTermDays = found.days;
-      this.paymentTermType = found.type;
-    }
-  }
-
   updatePaymentTerms(): void {
+    if (!this.currentOrganization || !this.isPaymentTermsValid) {
+      return;
+    }
+
+    const payload: PaymentTerms = {
+      bills: this.buildPaymentTermRule(this.billsTermDay, this.billsTermType),
+      sales: this.buildPaymentTermRule(this.salesTermDay, this.salesTermType)
+    };
+
     this.isUpdatingPaymentTerms.set(true);
-    setTimeout(() => {
-      this.originalPaymentTermPreset = this.selectedPaymentTermPreset;
-      this.originalPaymentTermDays = this.paymentTermDays;
-      this.originalPaymentInstructions = this.paymentInstructions;
-      try {
-        this.localStorage.setItem('org_payment_terms', JSON.stringify({
-          preset: this.selectedPaymentTermPreset,
-          days: this.paymentTermDays,
-          type: this.paymentTermType,
-          instructions: this.paymentInstructions
-        }));
-      } catch {
-        // Ignore
+    this.organizationService.updatePaymentTerms(payload).subscribe({
+      next: (res: Config) => {
+        if (res.success && 'data' in res) {
+          const saved = res.data as PaymentTerms;
+          this.currentOrganization = {
+            ...this.currentOrganization!,
+            paymentTerms: saved
+          };
+          this.syncPaymentTermsFromResponse(saved);
+          this.messageService.add({
+            severity: 'success',
+            summary: 'Payment Terms Saved',
+            detail: 'Default Bills and Sales payment terms updated successfully.',
+            life: 3000
+          });
+        }
+        this.isUpdatingPaymentTerms.set(false);
+        this.cdr.markForCheck();
+      },
+      error: (err) => {
+        this.messageService.add({
+          severity: 'error',
+          summary: 'Update Failed',
+          detail: err.error?.message || 'Failed to update default payment terms',
+          life: 4000
+        });
+        this.isUpdatingPaymentTerms.set(false);
+        this.cdr.markForCheck();
       }
-      this.isUpdatingPaymentTerms.set(false);
-      this.messageService.add({
-        severity: 'success',
-        summary: 'Payment Terms Saved',
-        detail: 'Default payment terms and invoice instructions updated',
-        life: 3000
-      });
-      this.cdr.markForCheck();
-    }, 400);
+    });
   }
 
   // --- Category 3: Connected sites ---

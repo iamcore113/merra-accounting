@@ -603,7 +603,165 @@
           </div>
         </div>
 
-        <!-- Card 4: Metadata & Audit -->
+        <!-- Card 4: Payment Terms -->
+        <div class="detail-card payment-terms-detail-card">
+          <div class="card-header">
+            <div class="card-title-group">
+              <i class="pi pi-receipt card-icon"></i>
+              <div>
+                <h2 class="card-title">Payment Terms</h2>
+                <p class="card-subtitle">Contact-specific due date overrides (falls back to organization defaults)</p>
+              </div>
+            </div>
+          </div>
+
+          <div class="card-body">
+            @if (isEditing) {
+              @if (!editForm.get('isCustomer')?.value && !editForm.get('isSupplier')?.value) {
+                <p class="text-muted">Select Customer or Supplier in Primary Details to configure payment terms.</p>
+              } @else {
+                <app-payment-terms-reminder [compact]="true"></app-payment-terms-reminder>
+                @if (editForm.get('isCustomer')?.value) {
+                  <div class="contact-term-edit-block">
+                    <div class="term-block-header">
+                      <div>
+                        <span class="term-scope-badge sales">Sales Invoices (AR)</span>
+                        <span class="term-org-hint">Org default: <strong>{{ orgSalesDefaultSummary }}</strong></span>
+                      </div>
+                      @if (salesTermType || salesTermDay !== null) {
+                        <button type="button" class="term-reset-btn" (click)="clearSalesPaymentTerm()">
+                          <i class="pi pi-times"></i> Use org default
+                        </button>
+                      }
+                    </div>
+                    <div class="term-edit-row">
+                      <div class="form-field-wrapper">
+                        <label class="field-label" for="edit-contact-sales-type">Term Type</label>
+                        <p-select
+                          inputId="edit-contact-sales-type"
+                          [ngModel]="salesTermType"
+                          [ngModelOptions]="{ standalone: true }"
+                          (ngModelChange)="onSalesTermTypeChange($event)"
+                          [options]="paymentTermTypeOptions"
+                          optionLabel="label"
+                          optionValue="value"
+                          [showClear]="true"
+                          placeholder="Use organization default"
+                          [size]="'small'"
+                          styleClass="w-full"
+                          appendTo="body"></p-select>
+                      </div>
+                      <div class="form-field-wrapper">
+                        <label class="field-label" for="edit-contact-sales-day">{{ salesDayLabel }}</label>
+                        <input
+                          id="edit-contact-sales-day"
+                          pInputText
+                          [pSize]="'small'"
+                          type="number"
+                          [min]="salesDayBounds.min"
+                          [max]="salesDayBounds.max"
+                          [disabled]="!salesTermType"
+                          [placeholder]="salesDayPlaceholder"
+                          [(ngModel)]="salesTermDay"
+                          [ngModelOptions]="{ standalone: true }"
+                          class="w-full" />
+                      </div>
+                    </div>
+                    @if (salesPaymentTermError) {
+                      <small class="field-error">{{ salesPaymentTermError }}</small>
+                    } @else if (salesTermPreview) {
+                      <small class="term-preview-chip"><i class="pi pi-calendar-clock"></i> {{ salesTermPreview }}</small>
+                    }
+                  </div>
+                }
+
+                @if (editForm.get('isSupplier')?.value) {
+                  <div class="contact-term-edit-block">
+                    <div class="term-block-header">
+                      <div>
+                        <span class="term-scope-badge bills">Supplier Bills (AP)</span>
+                        <span class="term-org-hint">Org default: <strong>{{ orgBillsDefaultSummary }}</strong></span>
+                      </div>
+                      @if (billsTermType || billsTermDay !== null) {
+                        <button type="button" class="term-reset-btn" (click)="clearBillsPaymentTerm()">
+                          <i class="pi pi-times"></i> Use org default
+                        </button>
+                      }
+                    </div>
+                    <div class="term-edit-row">
+                      <div class="form-field-wrapper">
+                        <label class="field-label" for="edit-contact-bills-type">Term Type</label>
+                        <p-select
+                          inputId="edit-contact-bills-type"
+                          [ngModel]="billsTermType"
+                          [ngModelOptions]="{ standalone: true }"
+                          (ngModelChange)="onBillsTermTypeChange($event)"
+                          [options]="paymentTermTypeOptions"
+                          optionLabel="label"
+                          optionValue="value"
+                          [showClear]="true"
+                          placeholder="Use organization default"
+                          [size]="'small'"
+                          styleClass="w-full"
+                          appendTo="body"></p-select>
+                      </div>
+                      <div class="form-field-wrapper">
+                        <label class="field-label" for="edit-contact-bills-day">{{ billsDayLabel }}</label>
+                        <input
+                          id="edit-contact-bills-day"
+                          pInputText
+                          [pSize]="'small'"
+                          type="number"
+                          [min]="billsDayBounds.min"
+                          [max]="billsDayBounds.max"
+                          [disabled]="!billsTermType"
+                          [placeholder]="billsDayPlaceholder"
+                          [(ngModel)]="billsTermDay"
+                          [ngModelOptions]="{ standalone: true }"
+                          class="w-full" />
+                      </div>
+                    </div>
+                    @if (billsPaymentTermError) {
+                      <small class="field-error">{{ billsPaymentTermError }}</small>
+                    } @else if (billsTermPreview) {
+                      <small class="term-preview-chip"><i class="pi pi-calendar-clock"></i> {{ billsTermPreview }}</small>
+                    }
+                  </div>
+                }
+              }
+            } @else {
+              @if (contact.isCustomer) {
+                <div class="info-row">
+                  <span class="info-label">Sales Invoices (AR)</span>
+                  <span class="info-value term-value-wrap">
+                    <span class="font-medium">{{ effectiveSalesTermsLabel }}</span>
+                    <span class="term-source-pill" [class.is-custom]="hasCustomSalesTerms">
+                      {{ hasCustomSalesTerms ? 'Custom' : 'Org Default' }}
+                    </span>
+                  </span>
+                </div>
+              }
+
+              @if (contact.isSupplier) {
+                <div class="info-row">
+                  <span class="info-label">Supplier Bills (AP)</span>
+                  <span class="info-value term-value-wrap">
+                    <span class="font-medium">{{ effectiveBillsTermsLabel }}</span>
+                    <span class="term-source-pill" [class.is-custom]="hasCustomBillsTerms">
+                      {{ hasCustomBillsTerms ? 'Custom' : 'Org Default' }}
+                    </span>
+                  </span>
+                </div>
+              }
+
+              @if (!contact.isCustomer && !contact.isSupplier) {
+                <p class="text-muted">No customer or supplier relationship assigned.</p>
+              }
+            }
+          </div>
+        </div>
+
+        <!-- Card 5: Metadata & Audit -->
         <div class="detail-card">
           <div class="card-header">
             <div class="card-title-group">

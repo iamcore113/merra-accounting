@@ -481,7 +481,12 @@
 
             <!-- Due Date Field -->
             <div class="form-group">
-              <label class="form-label">Due Date <span class="required">*</span></label>
+              <label class="form-label">
+                Due Date <span class="required">*</span>
+                @if (!canEditDueDate) {
+                  <span class="locked-pill"><i class="pi pi-lock"></i> Locked</span>
+                }
+              </label>
               <p-datepicker
                 formControlName="dueDate"
                 [minDate]="minDueDate"
@@ -490,8 +495,19 @@
                 [size]="'small'"
                 styleClass="w-full">
               </p-datepicker>
-              @if (editForm.get('dueDate')?.hasError('dueDateBeforeIssueDate')) {
+              @if (!canEditDueDate) {
+                <small class="due-date-lock-hint">
+                  Due date can only be changed while status is Draft or Submitted.
+                </small>
+              } @else if (editForm.get('dueDate')?.hasError('dueDateBeforeIssueDate')) {
                 <small class="error-text">Due date cannot be earlier than issue date.</small>
+              } @else if (activePaymentTermHint) {
+                <small class="payment-term-hint-row">
+                  <span>{{ activePaymentTermHint }}</span>
+                  <button type="button" class="apply-terms-link" (click)="applyPaymentTermsDueDate()">
+                    Apply default
+                  </button>
+                </small>
               }
             </div>
 

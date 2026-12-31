@@ -1,55 +1,119 @@
 package org.merra.entities.embedded;
 
 import java.io.Serializable;
+import java.util.Objects;
 
+import org.merra.enums.PaymentTermTypes;
+
+import com.fasterxml.jackson.annotation.JsonAlias;
+import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
+
+@JsonIgnoreProperties(ignoreUnknown = true)
 public class PaymentTermsEmb implements Serializable {
-    private String term;
-    private Elements elements;
+    private static final long serialVersionUID = 1L;
 
-    public String getTerm() {
-        return term;
+    @JsonAlias({ "Bills", "BILLS" })
+    private Term bills;
+
+    @JsonAlias({ "Sales", "SALES" })
+    private Term sales;
+
+    public PaymentTermsEmb() {
     }
 
-    public void setTerm(String term) {
-        this.term = term;
+    public PaymentTermsEmb(Term bills, Term sales) {
+        this.bills = bills;
+        this.sales = sales;
     }
 
-    public static class Elements implements Serializable {
-        private int day;
-        private String type;
+    public Term getBills() {
+        return bills;
+    }
 
-        public Elements() {
+    public void setBills(Term bills) {
+        this.bills = bills;
+    }
+
+    public Term getSales() {
+        return sales;
+    }
+
+    public void setSales(Term sales) {
+        this.sales = sales;
+    }
+
+    public boolean isEmpty() {
+        return (bills == null || bills.isEmpty()) && (sales == null || sales.isEmpty());
+    }
+
+    @Override
+    public boolean equals(Object o) {
+        if (this == o) {
+            return true;
+        }
+        if (!(o instanceof PaymentTermsEmb that)) {
+            return false;
+        }
+        return Objects.equals(bills, that.bills) && Objects.equals(sales, that.sales);
+    }
+
+    @Override
+    public int hashCode() {
+        return Objects.hash(bills, sales);
+    }
+
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    public static class Term implements Serializable {
+        private static final long serialVersionUID = 1L;
+
+        @JsonAlias({ "Day", "DAY" })
+        private Integer day;
+
+        @JsonAlias({ "Type", "TYPE" })
+        private PaymentTermTypes type;
+
+        public Term() {
         }
 
-        public Elements(int day, String type) {
+        public Term(Integer day, PaymentTermTypes type) {
             this.day = day;
             this.type = type;
         }
 
-        public int getDay() {
+        public Integer getDay() {
             return day;
         }
 
-        public void setDay(int day) {
+        public void setDay(Integer day) {
             this.day = day;
         }
 
-        public String getType() {
+        public PaymentTermTypes getType() {
             return type;
         }
 
-        public void setType(String type) {
+        public void setType(PaymentTermTypes type) {
             this.type = type;
         }
 
-    }
+        public boolean isEmpty() {
+            return day == null && type == null;
+        }
 
-    public Elements getElements() {
-        return elements;
-    }
+        @Override
+        public boolean equals(Object o) {
+            if (this == o) {
+                return true;
+            }
+            if (!(o instanceof Term that)) {
+                return false;
+            }
+            return Objects.equals(day, that.day) && type == that.type;
+        }
 
-    public void setElements(Elements elements) {
-        this.elements = elements;
+        @Override
+        public int hashCode() {
+            return Objects.hash(day, type);
+        }
     }
-
 }

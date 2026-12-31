@@ -1,0 +1,59 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog
+    xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+    xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+    logicalFilePath="db/changesets/organization/org-20261231-58.xml"
+    xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+        http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+
+    <!-- Migrate app.organization_contacts.payment_terms from UUID FK to JSONB and retire unused app.payment_terms table -->
+    <changeSet id="20261231-migrate-contact-payment-terms-to-jsonb" author="merra">
+        <preConditions onFail="MARK_RAN">
+            <dbms type="postgresql"/>
+            <tableExists schemaName="app" tableName="organization_contacts"/>
+        </preConditions>
+
+        <sql>
+            ALTER TABLE app.organization_contacts
+                DROP CONSTRAINT IF EXISTS fk_contacts__payment_terms__payment_terms;
+        </sql>
+
+        <sql splitStatements="false">
+            DO $$
+            BEGIN
+                IF EXISTS (
+                    SELECT 1
+                    FROM information_schema.columns
+                    WHERE table_schema = 'app'
+                      AND table_name = 'organization_contacts'
+                      AND column_name = 'payment_terms'
+                      AND data_type &lt;&gt; 'jsonb'
+                ) THEN
+                    ALTER TABLE app.organization_contacts
+                        DROP COLUMN payment_terms;
+                    ALTER TABLE app.organization_contacts
+                        ADD COLUMN payment_terms jsonb NULL;
+                ELSIF NOT EXISTS (
+                    SELECT 1
+                    FROM information_schema.columns
+                    WHERE table_schema = 'app'
+                      AND table_name = 'organization_contacts'
+                      AND column_name = 'payment_terms'
+                ) THEN
+                    ALTER TABLE app.organization_contacts
+                        ADD COLUMN payment_terms jsonb NULL;
+                END IF;
+            END $$;
+        </sql>
+    </changeSet>
+
+    <changeSet id="20261231-drop-retired-payment-terms-table" author="merra">
+        <preConditions onFail="MARK_RAN">
+            <dbms type="postgresql"/>
+            <tableExists schemaName="app" tableName="payment_terms"/>
+        </preConditions>
+
+        <dropTable schemaName="app" tableName="payment_terms" cascadeConstraints="true"/>
+    </changeSet>
+
+</databaseChangeLog>

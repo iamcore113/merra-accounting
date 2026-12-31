@@ -10,6 +10,7 @@ import { ContactService } from '../../../../shared/services/contact-service';
 import { AccountService } from '../../../../shared/services/account-service';
 import { JournalService } from '../../../../shared/services/journal-service';
 import { LineItemService } from '../../../../shared/services/line-item-service';
+import { OrganizationService } from '../../../../shared/services/organization-service';
 import { InvoiceDetailResponse } from '../../../../shared/models/invoice';
 
 describe('InvoiceDetail', () => {
@@ -20,6 +21,7 @@ describe('InvoiceDetail', () => {
   let accountServiceSpy: jasmine.SpyObj<AccountService>;
   let journalServiceSpy: jasmine.SpyObj<JournalService>;
   let lineItemServiceSpy: jasmine.SpyObj<LineItemService>;
+  let organizationServiceSpy: jasmine.SpyObj<OrganizationService>;
   let messageServiceSpy: jasmine.SpyObj<MessageService>;
   let router: Router;
 
@@ -71,6 +73,15 @@ describe('InvoiceDetail', () => {
     accountServiceSpy = jasmine.createSpyObj('AccountService', ['getAllAccounts']);
     journalServiceSpy = jasmine.createSpyObj('JournalService', ['getJournalsByInvoiceId']);
     lineItemServiceSpy = jasmine.createSpyObj('LineItemService', ['getAll']);
+    organizationServiceSpy = jasmine.createSpyObj('OrganizationService', ['getPaymentTerms']);
+    organizationServiceSpy.getPaymentTerms.and.returnValue(
+      of({
+        success: true,
+        message: 'Success',
+        response: 200,
+        data: { bills: null, sales: null }
+      })
+    );
     messageServiceSpy = jasmine.createSpyObj('MessageService', ['add']);
 
     lineItemServiceSpy.getAll.and.returnValue(
@@ -173,6 +184,7 @@ describe('InvoiceDetail', () => {
         { provide: AccountService, useValue: accountServiceSpy },
         { provide: JournalService, useValue: journalServiceSpy },
         { provide: LineItemService, useValue: lineItemServiceSpy },
+        { provide: OrganizationService, useValue: organizationServiceSpy },
         { provide: MessageService, useValue: messageServiceSpy },
       ],
     }).compileComponents();
@@ -306,5 +318,21 @@ describe('InvoiceDetail', () => {
     expect(addedRow.quantity).toBe(3);
     expect(addedRow.unitAmount).toBe(200);
     expect(addedRow.accountCode).toBe('410');
+  });
+
+  it('should allow editing dueDate only when status is DRAFT or SUBMITTED and lock it for AUTHORISED', () => {
+    expect(component.canEditDueDate).toBeTrue();
+    component.startEditing();
+    expect(component.editForm.get('dueDate')?.enabled).toBeTrue();
+
+    component.invoice = { ...mockInvoice, status: 'SUBMITTED' };
+    expect(component.canEditDueDate).toBeTrue();
+    component.startEditing();
+    expect(component.editForm.get('dueDate')?.enabled).toBeTrue();
+
+    component.invoice = { ...mockInvoice, status: 'AUTHORISED' };
+    expect(component.canEditDueDate).toBeFalse();
+    component.startEditing();
+    expect(component.editForm.get('dueDate')?.disabled).toBeTrue();
   });
 });

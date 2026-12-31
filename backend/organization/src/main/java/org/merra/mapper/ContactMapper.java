@@ -6,11 +6,14 @@ import java.util.UUID;
 import org.mapstruct.Mapper;
 import org.mapstruct.Mapping;
 import org.mapstruct.Mappings;
+import org.mapstruct.Named;
 import org.mapstruct.NullValueMappingStrategy;
 import org.merra.dto.CompleteContactRequest;
 import org.merra.dto.ContactDetailResponse;
 import org.merra.dto.ContactsByOrganizationResponse;
+import org.merra.dto.PaymentTermsDto;
 import org.merra.entities.Contact;
+import org.merra.entities.embedded.PaymentTermsEmb;
 import org.merra.repositories.projections.ContactsByOrganizationSelection;
 
 @Mapper(nullValueMappingStrategy = NullValueMappingStrategy.RETURN_NULL, componentModel = "spring")
@@ -32,9 +35,15 @@ public interface ContactMapper {
 			@Mapping(target = "counterPartyId", source = "counterPartyId"),
 			@Mapping(target = "counterPartyName", source = "counterPartyName"),
 			@Mapping(target = "counterpartyKey", source = "counterpartyKey"),
-			@Mapping(target = "excludeFromInvoiceReminders", source = "excludeFromInvoiceReminders")
+			@Mapping(target = "excludeFromInvoiceReminders", source = "excludeFromInvoiceReminders"),
+			@Mapping(target = "paymentTerms", source = "paymentTerms", qualifiedByName = "mapContactPaymentTerms")
 	})
 	ContactsByOrganizationResponse toContactsByOrganizationSelections(ContactsByOrganizationSelection contact);
+
+	@Named("mapContactPaymentTerms")
+	default PaymentTermsDto mapContactPaymentTerms(PaymentTermsEmb paymentTerms) {
+		return PaymentTermsDto.fromEntityNullable(paymentTerms);
+	}
 
 	List<ContactsByOrganizationResponse> toContactsByOrganizationSelections(
 			List<ContactsByOrganizationSelection> contacts);
@@ -64,6 +73,7 @@ public interface ContactMapper {
 				counterPartyName,
 				c.getCounterpartyKey(),
 				c.getExcludeFromInvoiceReminders(),
+				PaymentTermsDto.fromEntityNullable(c.getPaymentTerms()),
 				c.getCreatedAt(),
 				c.getUpdatedAt()
 		);

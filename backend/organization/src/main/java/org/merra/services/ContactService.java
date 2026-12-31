@@ -10,10 +10,12 @@ import org.merra.dto.ContactResponse;
 import org.merra.dto.ContactsByOrganizationResponse;
 import org.merra.dto.ContactsPageResponse;
 import org.merra.dto.NewContactrequest;
+import org.merra.dto.PaymentTermsDto;
 import org.merra.dto.ResolveNetworkKeyResponse;
 import org.merra.dto.UpdateContactRequest;
 import org.merra.entities.Contact;
 import org.merra.entities.Organization;
+import org.merra.entities.embedded.PaymentTermsEmb;
 import org.merra.exception.ResourceAlreadyExistsException;
 import org.merra.exceptions.OrganizationExceptions;
 import org.merra.mapper.ContactMapper;
@@ -22,6 +24,7 @@ import org.merra.repositories.OrganizationRepository;
 import org.merra.repositories.UserWorkspaceStateRepository;
 import org.merra.repositories.projections.ContactsByOrganizationSelection;
 import org.merra.security.OrganizationAccessGuard;
+import org.merra.utilities.PaymentTermsCalculator;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
@@ -130,6 +133,7 @@ public class ContactService {
 
 		contact.setTaxNumber(request.taxNumber());
 		contact.setCompanyNumber(request.companyNumber());
+		contact.setPaymentTerms(resolveScopedContactPaymentTerms(request.paymentTerms(), isCust, isSup));
 		if (request.excludeFromInvoiceReminders() != null) {
 			boolean currentExclude = Boolean.TRUE.equals(contact.getExcludeFromInvoiceReminders());
 			boolean nextExclude = Boolean.TRUE.equals(request.excludeFromInvoiceReminders());
@@ -322,6 +326,7 @@ public class ContactService {
 
 		contact.setTaxNumber(request.taxNumber());
 		contact.setCompanyNumber(request.companyNumber());
+		contact.setPaymentTerms(resolveScopedContactPaymentTerms(request.paymentTerms(), isCust, isSup));
 		if (request.excludeFromInvoiceReminders() != null) {
 			boolean currentExclude = Boolean.TRUE.equals(contact.getExcludeFromInvoiceReminders());
 			boolean nextExclude = Boolean.TRUE.equals(request.excludeFromInvoiceReminders());
@@ -364,6 +369,22 @@ public class ContactService {
 		}
 
 		contactRepository.delete(contact);
+	}
+
+	private PaymentTermsEmb resolveScopedContactPaymentTerms(
+			PaymentTermsDto requestedTerms,
+			boolean isCustomer,
+			boolean isSupplier) {
+		PaymentTermsEmb normalized = PaymentTermsCalculator.validateAndNormalize(requestedTerms, false);
+		if (normalized == null) {
+			return null;
+		}
+		PaymentTermsEmb.Term bills = isSupplier ? normalized.getBills() : null;
+		PaymentTermsEmb.Term sales = isCustomer ? normalized.getSales() : null;
+		if (bills == null && sales == null) {
+			return null;
+		}
+		return new PaymentTermsEmb(bills, sales);
 	}
 
 	/**

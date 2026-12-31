@@ -9,6 +9,8 @@ import { NewInvoice } from './new-invoice';
 import { ContactService } from '../../../../shared/services/contact-service';
 import { InvoiceService } from '../../../../shared/services/invoice-service';
 import { LineItemService } from '../../../../shared/services/line-item-service';
+import { OrganizationService } from '../../../../shared/services/organization-service';
+import { PaymentTermTypes } from '../../../../shared/models/organization';
 
 describe('NewInvoice', () => {
   let component: NewInvoice;
@@ -16,6 +18,7 @@ describe('NewInvoice', () => {
   let mockContactService: jasmine.SpyObj<ContactService>;
   let mockInvoiceService: jasmine.SpyObj<InvoiceService>;
   let mockLineItemService: jasmine.SpyObj<LineItemService>;
+  let mockOrganizationService: jasmine.SpyObj<OrganizationService>;
 
   beforeEach(async () => {
     mockContactService = jasmine.createSpyObj('ContactService', [
@@ -29,6 +32,18 @@ describe('NewInvoice', () => {
       'createInvoice'
     ]);
     mockLineItemService = jasmine.createSpyObj('LineItemService', ['getAll']);
+    mockOrganizationService = jasmine.createSpyObj('OrganizationService', ['getPaymentTerms']);
+    mockOrganizationService.getPaymentTerms.and.returnValue(
+      of({
+        success: true,
+        message: 'Success',
+        response: 200,
+        data: {
+          bills: { day: 10, type: PaymentTermTypes.DAYSAFTERBILLDATE },
+          sales: { day: 20, type: PaymentTermTypes.OFFOLLOWINGMONTH }
+        }
+      })
+    );
     mockLineItemService.getAll.and.returnValue(
       of({
         success: true,
@@ -102,7 +117,8 @@ describe('NewInvoice', () => {
         MessageService,
         { provide: ContactService, useValue: mockContactService },
         { provide: InvoiceService, useValue: mockInvoiceService },
-        { provide: LineItemService, useValue: mockLineItemService }
+        { provide: LineItemService, useValue: mockLineItemService },
+        { provide: OrganizationService, useValue: mockOrganizationService }
       ]
     }).compileComponents();
 
@@ -482,6 +498,48 @@ describe('NewInvoice', () => {
 
       component.closeNoLineItemsDialog();
       expect(component.showNoLineItemsDialog).toBeFalse();
+    });
+  });
+
+  describe('Payment Terms Default Due Date Calculation', () => {
+    it('should apply organization sales terms and prefer contact-level override when contact has custom terms', () => {
+      component.types = [
+        { code: 'CUSTOMER_INVOICE', name: 'Customer Invoice (Sales)' },
+        { code: 'SUPPLIER_INVOICE', name: 'Supplier Invoice (Bills)' }
+      ];
+      component.contacts = [
+        ...component.contacts,
+        {
+          id: 'c-custom',
+          name: 'Custom Terms Client',
+          isCustomer: true,
+          isSupplier: false,
+          typeLabel: 'Customer',
+          typeInitials: 'CT',
+          displayName: 'Custom Terms Client (CT)',
+          paymentTerms: {
+            sales: { day: 14, type: PaymentTermTypes.DAYSAFTERBILLDATE },
+            bills: null
+          }
+        }
+      ];
+
+      component.invoiceForm.patchValue({
+        type: 'CUSTOMER_INVOICE',
+        date: new Date(2026, 11, 1),
+        contact: 'c-cust'
+      });
+
+      const orgDue = component.invoiceForm.get('dueDate')?.value as Date;
+      expect(orgDue.getFullYear()).toBe(2027);
+      expect(orgDue.getMonth()).toBe(0);
+      expect(orgDue.getDate()).toBe(20);
+
+      component.invoiceForm.patchValue({ contact: 'c-custom' });
+      const contactDue = component.invoiceForm.get('dueDate')?.value as Date;
+      expect(contactDue.getFullYear()).toBe(2026);
+      expect(contactDue.getMonth()).toBe(11);
+      expect(contactDue.getDate()).toBe(15);
     });
   });
 });

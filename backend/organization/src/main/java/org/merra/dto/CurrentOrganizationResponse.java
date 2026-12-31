@@ -13,7 +13,8 @@ public record CurrentOrganizationResponse(
         LocalDate createdDate,
         String status,
         FinancialYearEmb financialYear,
-        List<ExternalLink> externalLinks
+        List<ExternalLink> externalLinks,
+        PaymentTermsDto paymentTerms
 
 ) {
 
@@ -27,7 +28,23 @@ public record CurrentOrganizationResponse(
             String status,
             FinancialYearEmb financialYear
     ) {
-        this(organizationId, organizationType, names, address, website, createdDate, status, financialYear, List.of());
+        this(organizationId, organizationType, names, address, website, createdDate, status, financialYear, List.of(),
+                new PaymentTermsDto(null, null));
+    }
+
+    public CurrentOrganizationResponse(
+            UUID organizationId,
+            Type organizationType,
+            Names names,
+            Contact address,
+            String website,
+            LocalDate createdDate,
+            String status,
+            FinancialYearEmb financialYear,
+            List<ExternalLink> externalLinks
+    ) {
+        this(organizationId, organizationType, names, address, website, createdDate, status, financialYear,
+                externalLinks, new PaymentTermsDto(null, null));
     }
 
     public CurrentOrganizationResponse {

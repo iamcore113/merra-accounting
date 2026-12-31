@@ -8,6 +8,7 @@ import { DialogService } from 'primeng/dynamicdialog';
 
 import { OrganizationSettings } from './organization-settings';
 import { OrganizationService } from '../../../../shared/services/organization-service';
+import { PaymentTermTypes } from '../../../../shared/models/organization';
 import { NetworkKeyService } from '../../../../shared/services/network-key-service';
 import { InvitationService } from '../../../../shared/services/invitation-service';
 import { InvoiceReminderService } from '../../../../shared/services/invoice-reminder-service';
@@ -61,9 +62,20 @@ describe('OrganizationSettings', () => {
     organizationServiceSpy = jasmine.createSpyObj('OrganizationService', [
       'getCurrentOrganization',
       'getOrganizationMetadata',
-      'updateCurrentOrganization'
+      'updateCurrentOrganization',
+      'getPaymentTerms',
+      'updatePaymentTerms'
     ]);
     organizationServiceSpy.getCurrentOrganization.and.returnValue(of(mockOrgResponse));
+    organizationServiceSpy.updatePaymentTerms.and.returnValue(of({
+      message: 'Payment terms updated',
+      success: true,
+      response: 200,
+      data: {
+        bills: { day: 5, type: PaymentTermTypes.OFCURRENTMONTH },
+        sales: { day: 20, type: PaymentTermTypes.OFFOLLOWINGMONTH }
+      }
+    }));
     organizationServiceSpy.getOrganizationMetadata.and.returnValue(of({
       message: 'Success',
       success: true,
@@ -380,5 +392,23 @@ describe('OrganizationSettings', () => {
 
     expect(organizationServiceSpy.updateCurrentOrganization).toHaveBeenCalled();
     expect(component.externalLinks.length).toBe(2);
+  });
+
+  it('should persist Bills and Sales default payment terms via OrganizationService', () => {
+    component.onBillsTermTypeChange(PaymentTermTypes.OFCURRENTMONTH);
+    component.billsTermDay = 5;
+    component.onSalesTermTypeChange(PaymentTermTypes.OFFOLLOWINGMONTH);
+    component.salesTermDay = 20;
+
+    expect(component.isPaymentTermsValid).toBeTrue();
+    expect(component.hasPaymentTermsChanged()).toBeTrue();
+
+    component.updatePaymentTerms();
+
+    expect(organizationServiceSpy.updatePaymentTerms).toHaveBeenCalledWith({
+      bills: { day: 5, type: PaymentTermTypes.OFCURRENTMONTH },
+      sales: { day: 20, type: PaymentTermTypes.OFFOLLOWINGMONTH }
+    });
+    expect(component.hasPaymentTermsChanged()).toBeFalse();
   });
 });

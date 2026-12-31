@@ -7,6 +7,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -41,6 +42,7 @@ import org.merra.repositories.UserWorkspaceStateRepository;
 import org.merra.repositories.projections.AccountLookup;
 import org.merra.security.OrganizationAccessGuard;
 import org.merra.utilities.InvoiceConstants;
+import org.merra.utilities.PaymentTermsCalculator;
 import org.merra.utilities.RedisKeys;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.redis.core.RedisTemplate;
@@ -214,9 +216,22 @@ public class InvoiceService {
 		// Calculate invoice totals, subtotals, and tax amounts
 		calculateInvoice(invoice);
 
-		// Set invoice issue and due dates
-		invoice.setDate(request.date());
-		invoice.setDueDate(request.dueDate());
+		// Set invoice issue and due dates (using effective payment terms when dueDate is not explicitly supplied)
+		LocalDate effectiveIssueDate = request.date() != null ? request.date() : LocalDate.now();
+		LocalDate effectiveDueDate = request.dueDate();
+		if (effectiveDueDate == null) {
+			effectiveDueDate = PaymentTermsCalculator.resolveDefaultDueDate(
+					currentOrganization, getContact, isSupplierInvoice, effectiveIssueDate);
+			if (effectiveDueDate == null) {
+				throw new IllegalArgumentException(
+						"Due date is required when no default payment terms are configured.");
+			}
+		}
+		if (effectiveDueDate.isBefore(effectiveIssueDate)) {
+			throw new IllegalArgumentException("Due date cannot be earlier than issue date.");
+		}
+		invoice.setDate(effectiveIssueDate);
+		invoice.setDueDate(effectiveDueDate);
 
 		// Set invoice status
 		final String status = request.status();
@@ -719,10 +734,33 @@ public class InvoiceService {
 				currentOrganization.getId(), true);
 		calculateInvoice(invoice);
 
-		invoice.setDate(request.date());
-		invoice.setDueDate(request.dueDate());
-
 		final String formerStatus = invoice.getStatus();
+		final String normalizedFormerStatus = normalizeStatus(formerStatus);
+		final boolean canChangeDueDate = InvoiceConstants.INVOICE_STATUS_DRAFT.equals(normalizedFormerStatus)
+				|| InvoiceConstants.INVOICE_STATUS_SUBMITTED.equals(normalizedFormerStatus);
+
+		LocalDate effectiveIssueDate = request.date() != null ? request.date() : invoice.getDate();
+		invoice.setDate(effectiveIssueDate);
+
+		if (request.dueDate() != null) {
+			if (!canChangeDueDate && !Objects.equals(invoice.getDueDate(), request.dueDate())) {
+				throw new IllegalStateException(
+						"Invoice due date can only be changed when the invoice status is DRAFT or SUBMITTED.");
+			}
+			if (canChangeDueDate) {
+				if (effectiveIssueDate != null && request.dueDate().isBefore(effectiveIssueDate)) {
+					throw new IllegalArgumentException("Due date cannot be earlier than issue date.");
+				}
+				invoice.setDueDate(request.dueDate());
+			}
+		} else if (canChangeDueDate && effectiveIssueDate != null) {
+			LocalDate calculatedDue = PaymentTermsCalculator.resolveDefaultDueDate(
+					currentOrganization, getContact, isSupplierInvoice, effectiveIssueDate);
+			if (calculatedDue != null) {
+				invoice.setDueDate(calculatedDue);
+			}
+		}
+
 		final String status = normalizeStatus(request.status());
 		invoice.setStatus(status);
 		setInvoiceActions(invoice, status);
