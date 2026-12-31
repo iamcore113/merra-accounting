@@ -50,6 +50,8 @@ export interface InvoiceLineItemDetail {
 	total: number;
 }
 
+export type InvoiceLogoMode = 'MERRA' | 'ORGANIZATION' | 'CUSTOM' | 'NONE';
+
 export interface InvoiceDetailResponse {
 	id: string;
 	invoiceNumber: string;
@@ -77,6 +79,8 @@ export interface InvoiceDetailResponse {
 	status: string;
 	reference?: string;
 	note?: string;
+	logoMode?: InvoiceLogoMode;
+	customLogo?: string | null;
 	subTotal: number;
 	totalTax: number;
 	grandTotal: number;

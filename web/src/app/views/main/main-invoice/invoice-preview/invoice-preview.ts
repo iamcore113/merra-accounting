@@ -1,4 +1,4 @@
-import { Component, Input, OnInit, ChangeDetectorRef, inject } from '@angular/core';
+import { Component, Input, OnInit, OnChanges, OnDestroy, SimpleChanges, ChangeDetectorRef, inject } from '@angular/core';
 import { CommonModule, Location } from '@angular/common';
 import { ActivatedRoute, Router, RouterModule } from '@angular/router';
 import { ButtonModule } from 'primeng/button';
@@ -7,7 +7,8 @@ import { TooltipModule } from 'primeng/tooltip';
 import { TableModule } from 'primeng/table';
 import { SkeletonModule } from 'primeng/skeleton';
 import { InvoiceService } from '../../../../shared/services/invoice-service';
-import { InvoiceDetailResponse } from '../../../../shared/models/invoice';
+import { OrganizationService } from '../../../../shared/services/organization-service';
+import { InvoiceDetailResponse, InvoiceLogoMode } from '../../../../shared/models/invoice';
 
 export interface InvoicePreviewLineItem {
   item?: string;
@@ -52,6 +53,9 @@ export interface InvoicePreviewData {
   totalTax: number;
   grandTotal: number;
   notes?: string;
+  logoMode?: InvoiceLogoMode;
+  customLogo?: string | null;
+  organizationLogoUrl?: string | null;
   bankDetails?: {
     bankName: string;
     accountName: string;
@@ -101,7 +105,9 @@ export function mapInvoiceDetailToPreviewData(d: InvoiceDetailResponse): Invoice
     subTotal: d.subTotal || 0,
     totalTax: Number(d.totalTax) || 0,
     grandTotal: Number(d.grandTotal) || 0,
-    notes: d.note?.trim() || 'Payment is due within agreed terms. Please quote invoice number upon remittance.'
+    notes: d.note?.trim() || 'Payment is due within agreed terms. Please quote invoice number upon remittance.',
+    logoMode: d.logoMode || 'MERRA',
+    customLogo: d.customLogo || null
   };
 }
 
@@ -120,16 +126,20 @@ export function mapInvoiceDetailToPreviewData(d: InvoiceDetailResponse): Invoice
   templateUrl: './invoice-preview.html',
   styleUrl: './invoice-preview.scss',
 })
-export class InvoicePreview implements OnInit {
+export class InvoicePreview implements OnInit, OnChanges, OnDestroy {
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
   private readonly location = inject(Location);
   private readonly invoiceService = inject(InvoiceService);
+  private readonly organizationService = inject(OrganizationService);
   private readonly cdr = inject(ChangeDetectorRef);
 
   @Input() invoice?: InvoicePreviewData;
   @Input() isModal = false;
   @Input() isLoading = false;
+
+  private fetchedOrgLogoUrl: string | null = null;
+  private hasAttemptedOrgLogoFetch = false;
   readonly skeletonRows = [1, 2, 3];
 
   readonly defaultSampleInvoice: InvoicePreviewData = {
@@ -202,6 +212,7 @@ export class InvoicePreview implements OnInit {
 
   ngOnInit(): void {
     if (this.invoice || this.isModal) {
+      this.ensureOrganizationLogoLoaded();
       return;
     }
 
@@ -209,6 +220,7 @@ export class InvoicePreview implements OnInit {
     const navState = history.state?.invoiceData as InvoicePreviewData | undefined;
     if (navState) {
       this.invoice = navState;
+      this.ensureOrganizationLogoLoaded();
       return;
     }
 
@@ -224,6 +236,7 @@ export class InvoicePreview implements OnInit {
           } else {
             this.invoice = this.findFallbackInvoiceById(invoiceId);
           }
+          this.ensureOrganizationLogoLoaded();
           this.cdr.markForCheck();
         },
         error: () => {
@@ -237,6 +250,61 @@ export class InvoicePreview implements OnInit {
 
     // Fallback to rich default invoice
     this.invoice = { ...this.defaultSampleInvoice };
+  }
+
+  ngOnChanges(changes: SimpleChanges): void {
+    if (changes['invoice']) {
+      this.ensureOrganizationLogoLoaded();
+    }
+  }
+
+  ngOnDestroy(): void {
+    if (this.fetchedOrgLogoUrl) {
+      URL.revokeObjectURL(this.fetchedOrgLogoUrl);
+      this.fetchedOrgLogoUrl = null;
+    }
+  }
+
+  private ensureOrganizationLogoLoaded(): void {
+    if (
+      this.invoice?.logoMode === 'ORGANIZATION' &&
+      !this.invoice.organizationLogoUrl &&
+      !this.fetchedOrgLogoUrl &&
+      !this.hasAttemptedOrgLogoFetch
+    ) {
+      this.hasAttemptedOrgLogoFetch = true;
+      this.organizationService.getProfileImage().subscribe({
+        next: (blob) => {
+          if (blob && blob.size > 0) {
+            this.fetchedOrgLogoUrl = URL.createObjectURL(blob);
+            this.cdr.markForCheck();
+          }
+        },
+        error: () => {
+          // 404 means organization has no profile image
+        },
+      });
+    }
+  }
+
+  get resolvedLogoUrl(): string | null {
+    const mode = this.invoice?.logoMode || 'MERRA';
+    switch (mode) {
+      case 'NONE':
+        return null;
+      case 'CUSTOM':
+        return this.invoice?.customLogo || null;
+      case 'ORGANIZATION':
+        return this.invoice?.organizationLogoUrl || this.fetchedOrgLogoUrl || null;
+      case 'MERRA':
+      default:
+        return 'merra-logo.svg';
+    }
+  }
+
+  get isCustomOrOrgLogo(): boolean {
+    const mode = this.invoice?.logoMode || 'MERRA';
+    return mode === 'ORGANIZATION' || mode === 'CUSTOM';
   }
 
   private findFallbackInvoiceById(id: string): InvoicePreviewData {

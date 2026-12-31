@@ -289,10 +289,11 @@ public class InvoiceService {
 			}
 		}
 
-		// Set resolved invoice number, optional reference, and optional customer note
+		// Set resolved invoice number, optional reference, optional customer note, and logo customization
 		invoice.setInvoiceNumber(invoiceNumber);
 		invoice.setReference(request.reference());
 		invoice.setNote(request.note() != null && !request.note().isBlank() ? request.note().trim() : null);
+		applyInvoiceLogo(invoice, request.logoMode(), request.customLogo());
 
 		// Persist the invoice entity to the database
 		Invoice savedInvoice = invoiceRepository.save(invoice);
@@ -769,6 +770,9 @@ public class InvoiceService {
 			invoice.setReference(request.reference());
 		}
 		invoice.setNote(request.note() != null && !request.note().isBlank() ? request.note().trim() : null);
+		if (request.logoMode() != null || request.customLogo() != null) {
+			applyInvoiceLogo(invoice, request.logoMode(), request.customLogo());
+		}
 
 		// If transitioning to AUTHORISED, create journal entry; if transitioning to VOIDED, reverse it
 		if (!InvoiceConstants.INVOICE_STATUS_AUTHORISED.equalsIgnoreCase(formerStatus)
@@ -1031,10 +1035,37 @@ public class InvoiceService {
 				invoice.getStatus(),
 				invoice.getReference(),
 				invoice.getNote(),
+				invoice.getLogoMode(),
+				invoice.getCustomLogo(),
 				invoice.getSubTotal(),
 				invoice.getTotalTax(),
 				invoice.getGrandTotal(),
 				lineItems);
+	}
+
+	private static void applyInvoiceLogo(Invoice invoice, String rawLogoMode, String rawCustomLogo) {
+		String mode = (rawLogoMode != null && !rawLogoMode.isBlank())
+				? rawLogoMode.trim().toUpperCase()
+				: "MERRA";
+		if (!Set.of("MERRA", "ORGANIZATION", "CUSTOM", "NONE").contains(mode)) {
+			throw new IllegalArgumentException("Invalid invoice logo mode: " + mode);
+		}
+		invoice.setLogoMode(mode);
+		if ("CUSTOM".equals(mode)) {
+			String trimmedLogo = rawCustomLogo != null ? rawCustomLogo.trim() : null;
+			if (trimmedLogo == null || trimmedLogo.isBlank()) {
+				throw new IllegalArgumentException("Custom logo image data is required when logoMode is CUSTOM.");
+			}
+			if (!trimmedLogo.startsWith("data:image/")) {
+				throw new IllegalArgumentException("Custom logo must be a valid base64 image data URL.");
+			}
+			if (trimmedLogo.length() > 3_000_000) {
+				throw new IllegalArgumentException("Custom logo image exceeds maximum allowed size.");
+			}
+			invoice.setCustomLogo(trimmedLogo);
+		} else {
+			invoice.setCustomLogo(null);
+		}
 	}
 
 	private static String formatPrimaryPhone(Set<PhoneDetailsEmb> phones) {

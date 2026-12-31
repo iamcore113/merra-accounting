@@ -27,7 +27,9 @@ public record CreateInvoiceRequest(
 		Boolean taxEligible,
 		String reference,
 		String invoiceNumber,
-		@Size(max = 2000, message = "Note must not exceed 2000 characters.") String note) {
+		@Size(max = 2000, message = "Note must not exceed 2000 characters.") String note,
+		String logoMode,
+		String customLogo) {
 	public CreateInvoiceRequest(
 			UUID invoiceType,
 			UUID contact,
@@ -40,7 +42,22 @@ public record CreateInvoiceRequest(
 			String reference,
 			String invoiceNumber) {
 		this(invoiceType, contact, lineAmountType, lineItems, date, dueDate, status, taxEligible, reference,
-				invoiceNumber, null);
+				invoiceNumber, null, null, null);
+	}
+	public CreateInvoiceRequest(
+			UUID invoiceType,
+			UUID contact,
+			String lineAmountType,
+			List<LineItems> lineItems,
+			LocalDate date,
+			LocalDate dueDate,
+			String status,
+			Boolean taxEligible,
+			String reference,
+			String invoiceNumber,
+			String note) {
+		this(invoiceType, contact, lineAmountType, lineItems, date, dueDate, status, taxEligible, reference,
+				invoiceNumber, note, null, null);
 	}
 	public CreateInvoiceRequest {
 		if (lineItems == null || lineItems.isEmpty()) {

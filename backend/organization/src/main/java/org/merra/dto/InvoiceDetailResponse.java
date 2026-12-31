@@ -32,6 +32,8 @@ public record InvoiceDetailResponse(
 		String status,
 		String reference,
 		String note,
+		String logoMode,
+		String customLogo,
 		Double subTotal,
 		BigDecimal totalTax,
 		BigDecimal grandTotal,

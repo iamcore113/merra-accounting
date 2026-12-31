@@ -86,6 +86,12 @@ public class Invoice extends TenantAuditableEntity {
 	@Column(name = "note", columnDefinition = "text")
 	private String note;
 
+	@Column(name = "logo_mode", length = 20)
+	private String logoMode;
+
+	@Column(name = "custom_logo", columnDefinition = "text")
+	private String customLogo;
+
 	@Column(name = "sub_total", nullable = false)
 	@NotNull(message = "subTotal cannot be null.")
 	private Double subTotal;
@@ -243,6 +249,22 @@ public class Invoice extends TenantAuditableEntity {
 
 	public void setNote(String note) {
 		this.note = note;
+	}
+
+	public String getLogoMode() {
+		return logoMode;
+	}
+
+	public void setLogoMode(String logoMode) {
+		this.logoMode = logoMode;
+	}
+
+	public String getCustomLogo() {
+		return customLogo;
+	}
+
+	public void setCustomLogo(String customLogo) {
+		this.customLogo = customLogo;
 	}
 
 	public Double getSubTotal() {

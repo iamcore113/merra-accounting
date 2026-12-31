@@ -65,6 +65,62 @@
   <!-- Main Invoice Document Canvas (Printable A4 Sheet) -->
   <div class="invoice-document-wrapper">
     <div class="invoice-paper-canvas">
+      <!-- Subtle Green Spiral Background Watermark -->
+      <svg
+        class="invoice-spiral-bg"
+        viewBox="0 0 820 1060"
+        preserveAspectRatio="xMidYMid slice"
+        aria-hidden="true">
+        <g fill="none" stroke="#689d4b" stroke-linecap="round">
+          <!-- Top-right subtle spiral motif -->
+          <g transform="translate(720 140)" opacity="0.18">
+            <path
+              stroke-width="2.2"
+              d="M 0 0
+                 C 14 -6, 26 4, 24 18
+                 C 21 38, -4 48, -24 40
+                 C -52 28, -64 -10, -48 -42
+                 C -26 -82, 28 -96, 70 -72
+                 C 122 -42, 138 28, 104 84
+                 C 64 150, -24 170, -94 128
+                 C -176 78, -200 -28, -148 -114
+                 C -88 -212, 38 -240, 140 -178" />
+            <path
+              stroke-width="1.5"
+              opacity="0.75"
+              d="M 6 -6
+                 C 26 -14, 46 2, 42 26
+                 C 36 58, -6 74, -38 62
+                 C -82 44, -98 -16, -74 -64
+                 C -42 -124, 42 -146, 106 -110
+                 C 182 -66, 206 42, 156 124
+                 C 98 220, -34 250, -138 188" />
+          </g>
+          <!-- Bottom-left subtle counter-spiral motif -->
+          <g transform="translate(90 950)" opacity="0.16">
+            <path
+              stroke-width="2.2"
+              d="M 0 0
+                 C -14 6, -26 -4, -24 -18
+                 C -21 -38, 4 -48, 24 -40
+                 C 52 -28, 64 10, 48 42
+                 C 26 82, -28 96, -70 72
+                 C -122 42, -138 -28, -104 -84
+                 C -64 -150, 24 -170, 94 -128
+                 C 176 -78, 200 28, 148 114" />
+            <path
+              stroke-width="1.5"
+              opacity="0.75"
+              d="M -6 6
+                 C -26 14, -46 -2, -42 -26
+                 C -36 -58, 6 -74, 38 -62
+                 C 82 -44, 98 16, 74 64
+                 C 42 124, -42 146, -106 110
+                 C -182 66, -206 -42, -156 -124" />
+          </g>
+        </g>
+      </svg>
+
       @if (isLoading) {
         <!-- Skeleton Document Loader -->
         <div class="doc-header">
@@ -202,9 +258,15 @@
       <!-- Top Branding and Document Header -->
       <div class="doc-header">
         <div class="doc-brand">
-          <div class="brand-logo-badge">
-            <img src="merra-logo.svg" alt="Merra" class="merra-preview-logo" />
-          </div>
+          @if (resolvedLogoUrl) {
+            <div class="brand-logo-badge">
+              <img
+                [src]="resolvedLogoUrl"
+                [alt]="isCustomOrOrgLogo ? (invoice?.organizationName || 'Organization logo') : 'Merra'"
+                [class.merra-preview-logo]="!isCustomOrOrgLogo"
+                [class.custom-preview-logo]="isCustomOrOrgLogo" />
+            </div>
+          }
           <div class="billed-by-caption">Billed By</div>
           <h1 class="org-name">{{ invoice?.organizationName }}</h1>
           @if (showOrganizationLegalName) {
