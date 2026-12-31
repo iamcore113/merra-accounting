@@ -24,13 +24,17 @@ export interface InvoicePreviewData {
   id?: string;
   invoiceNumber: string;
   organizationName: string;
+  organizationLegalName?: string;
   organizationEmail?: string;
   organizationPhone?: string;
+  organizationWebsite?: string;
   organizationAddress?: string;
   organizationTaxNumber?: string;
   type: string; // 'CUSTOMER_INVOICE' | 'SUPPLIER_INVOICE'
   typeName?: string;
   contactName: string;
+  contactFirstName?: string;
+  contactLastName?: string;
   contactEmail?: string;
   contactPhone?: string;
   contactAddress?: string;
@@ -62,13 +66,17 @@ export function mapInvoiceDetailToPreviewData(d: InvoiceDetailResponse): Invoice
     id: d.id,
     invoiceNumber: d.invoiceNumber,
     organizationName: d.organizationName || 'Current Organization',
+    organizationLegalName: d.organizationLegalName,
     organizationEmail: d.organizationEmail,
     organizationPhone: d.organizationPhone,
+    organizationWebsite: d.organizationWebsite,
     organizationAddress: d.organizationAddress,
     organizationTaxNumber: d.organizationTaxNumber,
     type: d.type === 'CUSTOMER' ? 'CUSTOMER_INVOICE' : 'SUPPLIER_INVOICE',
     typeName: d.typeName,
     contactName: d.contactName,
+    contactFirstName: d.contactFirstName,
+    contactLastName: d.contactLastName,
     contactEmail: d.contactEmail,
     contactPhone: d.contactPhone,
     contactAddress: d.contactAddress,
@@ -291,6 +299,19 @@ export class InvoicePreview implements OnInit {
       month: 'short',
       day: 'numeric'
     });
+  }
+
+  get showOrganizationLegalName(): boolean {
+    const display = (this.invoice?.organizationName || '').trim().toLowerCase();
+    const legal = (this.invoice?.organizationLegalName || '').trim().toLowerCase();
+    return Boolean(legal && display && legal !== display);
+  }
+
+  get contactFullName(): string | null {
+    const parts = [this.invoice?.contactFirstName, this.invoice?.contactLastName]
+      .map((p) => (p || '').trim())
+      .filter(Boolean);
+    return parts.length > 0 ? parts.join(' ') : null;
   }
 }
 

@@ -17,11 +17,14 @@ import org.merra.dto.InvoiceDetailResponse;
 import org.merra.dto.InvoiceListResponse;
 import org.merra.dto.InvoiceMetaDataResponse;
 import org.merra.dto.UpdateInvoiceResponse;
+import org.merra.embedded.PhoneDetailsEmb;
 import org.merra.entities.Contact;
 import org.merra.entities.Invoice;
 import org.merra.entities.InvoiceType;
 import org.merra.entities.LineItem;
 import org.merra.entities.Organization;
+import org.merra.entities.OrganizationAddresses;
+import org.merra.entities.embedded.ContactAddressEmb;
 import org.merra.entities.embedded.InvoiceActionsEmb;
 import org.merra.entities.embedded.InvoiceLineItemEmb;
 import org.merra.exception.ResourceAlreadyExistsException;
@@ -948,23 +951,40 @@ public class InvoiceService {
 					li.getTotal())).collect(Collectors.toList());
 		}
 
-		String orgName = currentOrganization.getDisplayName() != null ? currentOrganization.getDisplayName() : currentOrganization.getLegalName();
+		String orgDisplayName = currentOrganization.getDisplayName() != null && !currentOrganization.getDisplayName().isBlank()
+				? currentOrganization.getDisplayName().trim()
+				: currentOrganization.getLegalName();
+		String orgLegalName = currentOrganization.getLegalName() != null && !currentOrganization.getLegalName().isBlank()
+				? currentOrganization.getLegalName().trim()
+				: null;
+		String orgPhone = formatPrimaryPhone(currentOrganization.getPhoneNo());
+		String orgAddress = formatOrganizationAddress(currentOrganization.getAddresses());
+		String orgWebsite = currentOrganization.getWebsite() != null && !currentOrganization.getWebsite().isBlank()
+				? currentOrganization.getWebsite().trim()
+				: null;
+
+		String contactPhone = c != null ? formatPrimaryPhone(c.getPhoneNo()) : null;
+		String contactAddress = c != null ? formatContactAddress(c.getAddress()) : null;
 
 		return new InvoiceDetailResponse(
 				invoice.getInvoiceId(),
 				invoice.getInvoiceNumber(),
 				type,
 				typeName,
-				orgName,
+				orgDisplayName,
+				orgLegalName,
 				currentOrganization.getEmail(),
-				null,
-				null,
+				orgPhone,
+				orgWebsite,
+				orgAddress,
 				null,
 				c != null ? c.getId() : null,
 				c != null ? c.getName() : "Unknown Contact",
+				c != null ? c.getFirstName() : null,
+				c != null ? c.getLastName() : null,
 				c != null ? c.getEmailAddress() : null,
-				null,
-				null,
+				contactPhone,
+				contactAddress,
 				c != null ? c.getAccountNumber() : null,
 				contactType,
 				invoice.getDate(),
@@ -977,5 +997,70 @@ public class InvoiceService {
 				invoice.getTotalTax(),
 				invoice.getGrandTotal(),
 				lineItems);
+	}
+
+	private static String formatPrimaryPhone(Set<PhoneDetailsEmb> phones) {
+		if (phones == null || phones.isEmpty()) {
+			return null;
+		}
+		PhoneDetailsEmb selected = phones.stream()
+				.filter(p -> p != null && p.getPhoneNumber() != null && !p.getPhoneNumber().isBlank())
+				.filter(p -> Boolean.TRUE.equals(p.getIsDefault()))
+				.findFirst()
+				.orElseGet(() -> phones.stream()
+						.filter(p -> p != null && p.getPhoneNumber() != null && !p.getPhoneNumber().isBlank())
+						.findFirst()
+						.orElse(null));
+		if (selected == null) {
+			return null;
+		}
+		StringBuilder sb = new StringBuilder();
+		if (selected.getPhoneCountryCode() != null && !selected.getPhoneCountryCode().isBlank()) {
+			String cc = selected.getPhoneCountryCode().trim();
+			sb.append(cc.startsWith("+") ? cc : "+" + cc).append(" ");
+		}
+		if (selected.getPhoneAreaCode() != null && !selected.getPhoneAreaCode().isBlank()) {
+			sb.append("(").append(selected.getPhoneAreaCode().trim()).append(") ");
+		}
+		sb.append(selected.getPhoneNumber().trim());
+		return sb.toString().trim();
+	}
+
+	private static String formatOrganizationAddress(List<OrganizationAddresses> addresses) {
+		if (addresses == null || addresses.isEmpty()) {
+			return null;
+		}
+		OrganizationAddresses addr = addresses.get(0);
+		if (addr == null) {
+			return null;
+		}
+		List<String> parts = new ArrayList<>();
+		if (addr.getAddresses() != null) {
+			addr.getAddresses().values().stream()
+					.filter(v -> v != null && !v.isBlank())
+					.map(String::trim)
+					.forEach(parts::add);
+		}
+		if (addr.getCity() != null && !addr.getCity().isBlank()) {
+			parts.add(addr.getCity().trim());
+		}
+		if (addr.getPostalCode() != null && !addr.getPostalCode().isBlank()) {
+			parts.add(addr.getPostalCode().trim());
+		}
+		if (addr.getCountry() != null && !addr.getCountry().isBlank()) {
+			parts.add(addr.getCountry().trim());
+		}
+		return parts.isEmpty() ? null : String.join(", ", parts);
+	}
+
+	private static String formatContactAddress(List<ContactAddressEmb> addresses) {
+		if (addresses == null || addresses.isEmpty()) {
+			return null;
+		}
+		return addresses.stream()
+				.filter(a -> a != null && a.getAddress() != null && !a.getAddress().isBlank())
+				.map(a -> a.getAddress().trim())
+				.findFirst()
+				.orElse(null);
 	}
 }

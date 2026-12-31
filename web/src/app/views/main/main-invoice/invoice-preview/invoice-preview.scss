@@ -152,15 +152,32 @@
         }
       }
 
+      .billed-by-caption {
+        font-size: 0.6875rem;
+        font-weight: 700;
+        text-transform: uppercase;
+        letter-spacing: 0.06em;
+        color: #64748b;
+        margin-bottom: 0.25rem;
+      }
+
       .org-name {
         font-size: 1.5rem;
         font-weight: 800;
         color: #0f172a;
-        margin: 0 0 0.5rem;
+        margin: 0 0 0.2rem;
         letter-spacing: -0.02em;
       }
 
+      .org-legal-name {
+        font-size: 0.8125rem;
+        font-weight: 500;
+        color: #475569;
+        margin: 0 0 0.5rem;
+      }
+
       .org-meta {
+        margin-top: 0.35rem;
         font-size: 0.8125rem;
         color: #64748b;
         line-height: 1.5;
@@ -275,6 +292,21 @@
         }
       }
 
+      .party-contact-person {
+        display: flex;
+        align-items: center;
+        gap: 0.4rem;
+        font-size: 0.875rem;
+        font-weight: 500;
+        color: #334155;
+        margin-bottom: 0.35rem;
+
+        i {
+          font-size: 0.75rem;
+          color: #94a3b8;
+        }
+      }
+
       .party-account-row {
         font-size: 0.8125rem;
         margin-bottom: 0.4rem;
@@ -291,10 +323,26 @@
         }
       }
 
-      .party-address, .party-email, .party-phone {
-        font-size: 0.8125rem;
-        color: #64748b;
-        line-height: 1.45;
+      .party-meta-list {
+        display: flex;
+        flex-direction: column;
+        gap: 0.2rem;
+
+        .party-meta-line {
+          display: flex;
+          align-items: flex-start;
+          gap: 0.4rem;
+          font-size: 0.8125rem;
+          color: #64748b;
+          line-height: 1.45;
+
+          i {
+            font-size: 0.75rem;
+            color: #94a3b8;
+            margin-top: 0.2rem;
+            flex-shrink: 0;
+          }
+        }
       }
     }
 

@@ -56,12 +56,16 @@ export interface InvoiceDetailResponse {
 	type: 'CUSTOMER' | 'SUPPLIER';
 	typeName: string;
 	organizationName?: string;
+	organizationLegalName?: string;
 	organizationEmail?: string;
 	organizationPhone?: string;
+	organizationWebsite?: string;
 	organizationAddress?: string;
 	organizationTaxNumber?: string;
 	contactId?: string;
 	contactName: string;
+	contactFirstName?: string;
+	contactLastName?: string;
 	contactEmail?: string;
 	contactPhone?: string;
 	contactAddress?: string;

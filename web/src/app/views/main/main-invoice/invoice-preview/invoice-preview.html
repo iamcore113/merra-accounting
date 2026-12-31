@@ -205,7 +205,11 @@
           <div class="brand-logo-badge">
             <img src="merra-logo.svg" alt="Merra" class="merra-preview-logo" />
           </div>
+          <div class="billed-by-caption">Billed By</div>
           <h1 class="org-name">{{ invoice?.organizationName }}</h1>
+          @if (showOrganizationLegalName) {
+            <div class="org-legal-name">{{ invoice?.organizationLegalName }}</div>
+          }
           <div class="org-meta">
             @if (invoice?.organizationAddress) {
               <div class="meta-line"><i class="pi pi-map-marker"></i> {{ invoice?.organizationAddress }}</div>
@@ -215,6 +219,9 @@
             }
             @if (invoice?.organizationPhone) {
               <div class="meta-line"><i class="pi pi-phone"></i> {{ invoice?.organizationPhone }}</div>
+            }
+            @if (invoice?.organizationWebsite) {
+              <div class="meta-line"><i class="pi pi-globe"></i> {{ invoice?.organizationWebsite }}</div>
             }
             @if (invoice?.organizationTaxNumber) {
               <div class="meta-line"><i class="pi pi-id-card"></i> Tax ID: {{ invoice?.organizationTaxNumber }}</div>
@@ -246,7 +253,7 @@
       <div class="parties-dates-grid">
         <div class="party-card billed-to">
           <div class="card-caption">
-            {{ invoice?.type === 'SUPPLIER_INVOICE' ? 'Billed From (Supplier)' : 'Billed To (Customer)' }}
+            {{ invoice?.type === 'SUPPLIER_INVOICE' ? 'Billed To (Supplier)' : 'Billed To' }}
           </div>
           <div class="party-name-row">
             <h3 class="party-name">{{ invoice?.contactName }}</h3>
@@ -257,6 +264,12 @@
             }
           </div>
 
+          @if (contactFullName) {
+            <div class="party-contact-person">
+              <i class="pi pi-user"></i> {{ contactFullName }}
+            </div>
+          }
+
           @if (invoice?.contactAccountNumber) {
             <div class="party-account-row">
               <span class="account-lbl">Account #:</span>
@@ -264,15 +277,17 @@
             </div>
           }
 
-          @if (invoice?.contactAddress) {
-            <div class="party-address">{{ invoice?.contactAddress }}</div>
-          }
-          @if (invoice?.contactEmail) {
-            <div class="party-email">{{ invoice?.contactEmail }}</div>
-          }
-          @if (invoice?.contactPhone) {
-            <div class="party-phone">{{ invoice?.contactPhone }}</div>
-          }
+          <div class="party-meta-list">
+            @if (invoice?.contactAddress) {
+              <div class="party-meta-line"><i class="pi pi-map-marker"></i> {{ invoice?.contactAddress }}</div>
+            }
+            @if (invoice?.contactEmail) {
+              <div class="party-meta-line"><i class="pi pi-envelope"></i> {{ invoice?.contactEmail }}</div>
+            }
+            @if (invoice?.contactPhone) {
+              <div class="party-meta-line"><i class="pi pi-phone"></i> {{ invoice?.contactPhone }}</div>
+            }
+          </div>
         </div>
 
         <div class="party-card invoice-meta-card">
