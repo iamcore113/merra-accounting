@@ -1,9 +1,8 @@
 .main-header {
-  background-color: var(--p-surface-card, #ffffff);
+  background-color: var(--p-surface-ground, #f8fafc);
   position: sticky;
   top: 0;
   z-index: 100;
-  border-bottom: 1px solid #f1f5f9;
 
   .header-content {
     display: flex;
@@ -63,7 +62,7 @@
         }
 
         &:hover {
-          background-color: #f8fafc;
+          background-color: rgba(15, 23, 42, 0.04);
         }
 
         &:hover .org-name::after,

@@ -129,3 +129,51 @@
     }
   </div>
 </aside>
+
+<div
+  class="signout-backdrop"
+  [class.visible]="showLogoutConfirm"
+  aria-hidden="true">
+</div>
+
+<div
+  class="signout-floating-bar"
+  [class.visible]="showLogoutConfirm"
+  role="alertdialog"
+  aria-modal="true"
+  aria-live="assertive"
+  aria-labelledby="signout-alert-title"
+  aria-describedby="signout-alert-desc"
+  [attr.aria-hidden]="!showLogoutConfirm"
+  [attr.inert]="!showLogoutConfirm ? '' : null">
+  <div class="signout-alert-content">
+    <span class="signout-alert-icon" aria-hidden="true">
+      <i class="pi pi-sign-out"></i>
+    </span>
+    <div class="signout-alert-text">
+      <strong id="signout-alert-title" class="signout-alert-title">Ready to sign out?</strong>
+      <p id="signout-alert-desc" class="signout-alert-desc">
+        Are you sure you want to end your current MERRA Accounting session?
+        @if (userEmail) {
+          <span class="signout-alert-email">({{ userEmail }})</span>
+        }
+      </p>
+    </div>
+  </div>
+
+  <div class="signout-alert-actions">
+    <button
+      type="button"
+      class="signout-stay-btn"
+      (click)="cancelLogout()">
+      Stay Signed In
+    </button>
+    <button
+      type="button"
+      class="signout-confirm-btn"
+      (click)="confirmLogout()">
+      <i class="pi pi-sign-out"></i>
+      <span>Sign Out</span>
+    </button>
+  </div>
+</div>

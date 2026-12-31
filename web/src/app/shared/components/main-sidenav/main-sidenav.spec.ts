@@ -2,7 +2,7 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { provideHttpClient } from '@angular/common/http';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
-import { DialogService } from 'primeng/dynamicdialog';
+import { of } from 'rxjs';
 
 import { MainSidenav } from './main-sidenav';
 import { AuthService } from '../../services/auth-service';
@@ -11,11 +11,10 @@ describe('MainSidenav', () => {
   let component: MainSidenav;
   let fixture: ComponentFixture<MainSidenav>;
   let authServiceSpy: jasmine.SpyObj<AuthService>;
-  let dialogServiceSpy: jasmine.SpyObj<DialogService>;
 
   beforeEach(async () => {
     authServiceSpy = jasmine.createSpyObj('AuthService', ['logout']);
-    dialogServiceSpy = jasmine.createSpyObj('DialogService', ['open']);
+    authServiceSpy.logout.and.returnValue(of(void 0) as any);
 
     await TestBed.configureTestingModule({
       imports: [MainSidenav],
@@ -24,7 +23,6 @@ describe('MainSidenav', () => {
         provideHttpClient(),
         provideHttpClientTesting(),
         { provide: AuthService, useValue: authServiceSpy },
-        { provide: DialogService, useValue: dialogServiceSpy },
       ]
     })
     .compileComponents();
@@ -38,12 +36,32 @@ describe('MainSidenav', () => {
     expect(component).toBeTruthy();
   });
 
-  it('should open confirmation dialog on logout click', () => {
-    dialogServiceSpy.open.and.returnValue({
-      onClose: { subscribe: jasmine.createSpy('subscribe') }
-    } as any);
+  it('should show floating logout confirmation bar and blurred backdrop on logout click', () => {
+    expect(component.showLogoutConfirm).toBeFalse();
+    expect(fixture.nativeElement.querySelector('.signout-floating-bar.visible')).toBeFalsy();
+    expect(fixture.nativeElement.querySelector('.signout-backdrop.visible')).toBeFalsy();
 
     component.onLogout();
-    expect(dialogServiceSpy.open).toHaveBeenCalled();
+    fixture.detectChanges();
+
+    expect(component.showLogoutConfirm).toBeTrue();
+    expect(fixture.nativeElement.querySelector('.signout-floating-bar.visible')).toBeTruthy();
+    expect(fixture.nativeElement.querySelector('.signout-backdrop.visible')).toBeTruthy();
+  });
+
+  it('should hide floating logout confirmation bar when staying signed in', () => {
+    component.onLogout();
+    component.cancelLogout();
+
+    expect(component.showLogoutConfirm).toBeFalse();
+    expect(authServiceSpy.logout).not.toHaveBeenCalled();
+  });
+
+  it('should call authService.logout when confirming sign out', () => {
+    component.onLogout();
+    component.confirmLogout();
+
+    expect(component.showLogoutConfirm).toBeFalse();
+    expect(authServiceSpy.logout).toHaveBeenCalled();
   });
 });

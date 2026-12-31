@@ -3,11 +3,9 @@ import { CommonModule } from '@angular/common';
 import { ButtonModule } from 'primeng/button';
 import { TooltipModule } from 'primeng/tooltip';
 import { RouterModule } from '@angular/router';
-import { DialogService } from 'primeng/dynamicdialog';
 import { AuthService } from '../../services/auth-service';
 import { UserService } from '../../services/user-service';
 import { LocalStorageService } from '../../services/local-storage-service';
-import { Dialog } from '../dialog/dialog';
 
 export interface NavItem {
   label: string;
@@ -26,7 +24,6 @@ export interface NavItem {
 })
 export class MainSidenav implements OnInit {
   private readonly authService = inject(AuthService);
-  private readonly dialogService = inject(DialogService);
   private readonly userService = inject(UserService, { optional: true });
   private readonly localStorage = inject(LocalStorageService, { optional: true });
 
@@ -36,6 +33,11 @@ export class MainSidenav implements OnInit {
 
   expandedMenus: Record<string, boolean> = {};
   hoveredMenu: string | null = null;
+  showLogoutConfirm = false;
+
+  get userEmail(): string {
+    return this.localStorage?.getItem('user_email') || '';
+  }
 
   get isProfileUnverified(): boolean {
     return this.userService?.isAccountUnverified() ?? false;
@@ -105,39 +107,15 @@ export class MainSidenav implements OnInit {
   }
 
   onLogout(): void {
-    const userEmail = this.localStorage?.getItem('user_email') || '';
-    const ref = this.dialogService.open(Dialog, {
-      header: 'Sign Out of MERRA',
-      width: '440px',
-      modal: true,
-      dismissableMask: true,
-      data: {
-        variant: 'signout',
-        subtitle: 'Session Security',
-        title: 'Ready to sign out?',
-        messages: [
-          'Are you sure you want to end your current MERRA Accounting session on this browser?',
-        ],
-        contextBadge: userEmail
-          ? {
-              icon: 'pi pi-user',
-              label: 'Signed in account',
-              value: userEmail,
-            }
-          : undefined,
-        confirmLabel: 'Sign Out',
-        cancelLabel: 'Stay Signed In',
-        confirmColor: 'warn',
-        icon: 'pi pi-sign-out',
-      },
-    });
+    this.showLogoutConfirm = true;
+  }
 
-    if (ref) {
-      ref.onClose.subscribe((confirmed: boolean) => {
-        if (confirmed) {
-          this.authService.logout().subscribe();
-        }
-      });
-    }
+  cancelLogout(): void {
+    this.showLogoutConfirm = false;
+  }
+
+  confirmLogout(): void {
+    this.showLogoutConfirm = false;
+    this.authService.logout().subscribe();
   }
 }
