@@ -16,34 +16,6 @@
         <span class="status-badge">Draft</span>
       </div>
     </div>
-    <div class="header-right">
-      <div class="view-mode-toggle" role="group" aria-label="Invoice editor layout">
-        <button
-          type="button"
-          class="view-mode-btn"
-          [class.active]="!showLiveTemplate"
-          (click)="setLiveTemplateMode(false)">
-          <i class="pi pi-list"></i>
-          <span>Classic Form</span>
-        </button>
-        <button
-          type="button"
-          class="view-mode-btn"
-          [class.active]="showLiveTemplate"
-          (click)="setLiveTemplateMode(true)">
-          <i class="pi pi-file-pdf"></i>
-          <span>Live Template</span>
-        </button>
-      </div>
-
-      <!-- Approve & Email split button -->
-      <p-splitbutton label="Approve" (onClick)="saveInvoice('AUTHORISED')" [model]="approveItems" [disabled]="isSubmitting" [size]="'small'" styleClass="primary-split-btn"></p-splitbutton>
-
-      <!-- Save & Close split button -->
-      <p-splitbutton label="Save & close" (onClick)="saveInvoice('DRAFT')" [model]="saveItems" [disabled]="isSubmitting" [outlined]="true" [size]="'small'"></p-splitbutton>
-
-      <p-button label="Full Preview" icon="pi pi-eye" [outlined]="true" [size]="'small'" (onClick)="onPreview()"></p-button>
-    </div>
   </div>
 
   <div
@@ -773,4 +745,52 @@
       </div>
     </ng-template>
   </p-drawer>
+
+  <!-- Fixed Floating Bottom Action Bar -->
+  <div
+    class="invoice-floating-action-bar"
+    [class.drawer-open]="showTemplateManageDrawer"
+    role="region"
+    aria-label="Invoice actions">
+    <div class="floating-bar-left">
+      <div class="view-mode-toggle" role="group" aria-label="Invoice editor layout">
+        <button
+          type="button"
+          class="view-mode-btn"
+          [class.active]="!showLiveTemplate"
+          (click)="setLiveTemplateMode(false)">
+          <i class="pi pi-list"></i>
+          <span>Classic Form</span>
+        </button>
+        <button
+          type="button"
+          class="view-mode-btn live-template-btn"
+          [class.active]="showLiveTemplate"
+          (click)="setLiveTemplateMode(true)">
+          <i class="pi pi-file-pdf"></i>
+          <span>Live Template</span>
+        </button>
+      </div>
+    </div>
+
+    <div class="floating-bar-right">
+      <p-splitbutton
+        label="Save & close"
+        (onClick)="saveInvoice('DRAFT')"
+        [model]="saveItems"
+        [disabled]="isSubmitting"
+        [outlined]="true"
+        [size]="'small'"
+        appendTo="body"></p-splitbutton>
+
+      <p-splitbutton
+        label="Approve"
+        (onClick)="saveInvoice('AUTHORISED')"
+        [model]="approveItems"
+        [disabled]="isSubmitting"
+        [size]="'small'"
+        styleClass="primary-split-btn"
+        appendTo="body"></p-splitbutton>
+    </div>
+  </div>
 </div>
