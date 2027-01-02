@@ -2,6 +2,8 @@ import { Component, OnInit, ChangeDetectorRef, inject } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { RouterModule } from '@angular/router';
 import { FormBuilder, FormGroup, FormsModule, ReactiveFormsModule, Validators } from '@angular/forms';
+import { forkJoin, of } from 'rxjs';
+import { catchError } from 'rxjs/operators';
 import { TableModule } from 'primeng/table';
 import { ButtonModule } from 'primeng/button';
 import { InputTextModule } from 'primeng/inputtext';
@@ -15,6 +17,9 @@ import { DrawerModule } from 'primeng/drawer';
 import { CheckboxModule } from 'primeng/checkbox';
 import { MessageService } from 'primeng/api';
 import { AccountService } from '../../../shared/services/account-service';
+import { OrganizationService } from '../../../shared/services/organization-service';
+import { UserService } from '../../../shared/services/user-service';
+import { CurrentOrganizationResponse, PrincipalDetailsResponse } from '../../../shared/models/organization';
 import {
   AccountCategoryOption,
   AccountItem,
@@ -23,7 +28,6 @@ import {
 } from '../../../shared/models/accounts';
 
 export type AccountCategoryFilter = 'ALL' | 'ASSET' | 'LIABILITY' | 'EQUITY' | 'REVENUE' | 'EXPENSE';
-export type AccountStatusFilter = 'ALL' | 'ACTIVE' | 'ARCHIVED';
 
 @Component({
   selector: 'app-main-accounts',
@@ -50,15 +54,25 @@ export type AccountStatusFilter = 'ALL' | 'ACTIVE' | 'ARCHIVED';
 })
 export class MainAccounts implements OnInit {
   private readonly accountService = inject(AccountService);
+  private readonly organizationService = inject(OrganizationService);
+  private readonly userService = inject(UserService);
   private readonly fb = inject(FormBuilder);
   private readonly messageService = inject(MessageService);
   private readonly cdr = inject(ChangeDetectorRef);
 
+  private static readonly ARCHIVE_ALLOWED_ROLES = new Set([
+    'ADMINISTRATOR',
+    'CREATOR',
+    'ADVISOR',
+    'STANDARD',
+  ]);
+
   accounts: AccountItem[] = [];
   isLoading = true;
   selectedCategory: AccountCategoryFilter = 'ALL';
-  selectedStatus: AccountStatusFilter = 'ACTIVE';
   searchQuery = '';
+  canArchiveAccounts = false;
+  currentUserRole: string | null = null;
 
   // Pagination state
   pageSize = 10;
@@ -123,8 +137,37 @@ export class MainAccounts implements OnInit {
 
   ngOnInit(): void {
     this.initForm();
+    this.resolvePermissions();
     this.loadAccounts();
     this.loadMetadata();
+  }
+
+  isAllowedArchiveRole(rawRole?: string | null): boolean {
+    const normalized = (rawRole || '').trim().toUpperCase().replace(/^ROLE_/, '');
+    return MainAccounts.ARCHIVE_ALLOWED_ROLES.has(normalized);
+  }
+
+  resolvePermissions(): void {
+    forkJoin({
+      org: this.organizationService.getCurrentOrganization().pipe(catchError(() => of(null))),
+      user: this.userService.getAuthenticatedUserDetails().pipe(catchError(() => of(null))),
+    }).subscribe(({ org, user }) => {
+      const orgData = org && org.success && 'data' in org ? (org.data as CurrentOrganizationResponse) : null;
+      const userData = user && user.success && 'data' in user ? (user.data as PrincipalDetailsResponse) : null;
+
+      if (orgData?.organizationId && userData?.organizationAffiliation?.organizations) {
+        const match = userData.organizationAffiliation.organizations.find(
+          (o) => o.organizationId === orgData.organizationId
+        );
+        const normalized = (match?.role || '').trim().toUpperCase().replace(/^ROLE_/, '');
+        this.currentUserRole = normalized || null;
+        this.canArchiveAccounts = this.isAllowedArchiveRole(normalized);
+      } else {
+        this.currentUserRole = null;
+        this.canArchiveAccounts = false;
+      }
+      this.cdr.markForCheck();
+    });
   }
 
   private initForm(): void {
@@ -228,24 +271,24 @@ export class MainAccounts implements OnInit {
     return this.getAccountTypesForCategory(cat);
   }
 
+  private get activeAccounts(): AccountItem[] {
+    return this.accounts.filter((a) => (a.status || 'ACTIVE').toUpperCase() === 'ACTIVE');
+  }
+
   get allCount(): number {
-    return this.accounts.length;
+    return this.activeAccounts.length;
   }
 
   getCountByCategory(cat: AccountCategoryFilter): number {
-    if (cat === 'ALL') return this.accounts.length;
-    return this.accounts.filter((a) => a.category?.toUpperCase() === cat).length;
+    if (cat === 'ALL') return this.activeAccounts.length;
+    return this.activeAccounts.filter((a) => a.category?.toUpperCase() === cat).length;
   }
 
   get filteredAccounts(): AccountItem[] {
-    return this.accounts.filter((acc) => {
+    return this.activeAccounts.filter((acc) => {
       const matchCategory =
         this.selectedCategory === 'ALL' ||
         acc.category?.toUpperCase() === this.selectedCategory;
-
-      const matchStatus =
-        this.selectedStatus === 'ALL' ||
-        (acc.status || 'ACTIVE').toUpperCase() === this.selectedStatus;
 
       const q = this.searchQuery.trim().toLowerCase();
       const matchSearch =
@@ -255,7 +298,7 @@ export class MainAccounts implements OnInit {
         (acc.accountType || '').toLowerCase().includes(q) ||
         (acc.description || '').toLowerCase().includes(q);
 
-      return matchCategory && matchStatus && matchSearch;
+      return matchCategory && matchSearch;
     });
   }
 
@@ -265,11 +308,6 @@ export class MainAccounts implements OnInit {
 
   setCategory(cat: AccountCategoryFilter): void {
     this.selectedCategory = cat;
-    this.first = 0;
-  }
-
-  setStatusFilter(status: AccountStatusFilter): void {
-    this.selectedStatus = status;
     this.first = 0;
   }
 
@@ -415,6 +453,7 @@ export class MainAccounts implements OnInit {
   }
 
   onArchiveActionClick(account: AccountItem): void {
+    if (!this.canArchiveAccounts) return;
     if (account.status === 'ARCHIVED') {
       this.toggleArchiveStatus(account);
       return;
@@ -430,11 +469,12 @@ export class MainAccounts implements OnInit {
   }
 
   confirmArchiveAccount(): void {
-    if (!this.accountToArchive || this.isUpdatingStatus) return;
+    if (!this.canArchiveAccounts || !this.accountToArchive || this.isUpdatingStatus) return;
     this.toggleArchiveStatus(this.accountToArchive, true);
   }
 
   toggleArchiveStatus(account: AccountItem, fromDrawer = false): void {
+    if (!this.canArchiveAccounts) return;
     const newStatus = account.status === 'ARCHIVED' ? 'ACTIVE' : 'ARCHIVED';
     this.isUpdatingStatus = true;
     this.accountService.updateAccountStatus(account.accountID, newStatus).subscribe({
@@ -460,6 +500,9 @@ export class MainAccounts implements OnInit {
       },
       error: (err) => {
         this.isUpdatingStatus = false;
+        if (err?.status === 403) {
+          this.canArchiveAccounts = false;
+        }
         const msg = err.error?.message || err.message || 'Failed to update account status.';
         this.messageService.add({
           severity: 'error',

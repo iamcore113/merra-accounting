@@ -87,32 +87,8 @@
   </div>
 
   <div class="accounts-card">
-    <!-- Status Filter & Search Bar -->
+    <!-- Search Bar -->
     <div class="table-controls">
-      <div class="status-tabs">
-        <button
-          type="button"
-          class="tab-btn"
-          [class.active]="selectedStatus === 'ACTIVE'"
-          (click)="setStatusFilter('ACTIVE')">
-          Active
-        </button>
-        <button
-          type="button"
-          class="tab-btn"
-          [class.active]="selectedStatus === 'ARCHIVED'"
-          (click)="setStatusFilter('ARCHIVED')">
-          Archived
-        </button>
-        <button
-          type="button"
-          class="tab-btn"
-          [class.active]="selectedStatus === 'ALL'"
-          (click)="setStatusFilter('ALL')">
-          All
-        </button>
-      </div>
-
       <p-iconfield iconPosition="left" class="search-box">
         <p-inputicon styleClass="pi pi-search" />
         <input
@@ -232,15 +208,17 @@
                   pTooltip="Edit Account"
                   (onClick)="openEditDialog(acc)">
                 </p-button>
-                <p-button
-                  [icon]="acc.status === 'ARCHIVED' ? 'pi pi-refresh' : 'pi pi-inbox'"
-                  [rounded]="true"
-                  [text]="true"
-                  [severity]="acc.status === 'ARCHIVED' ? 'info' : 'secondary'"
-                  [size]="'small'"
-                  [pTooltip]="acc.status === 'ARCHIVED' ? 'Restore Account' : 'Archive Account'"
-                  (onClick)="onArchiveActionClick(acc)">
-                </p-button>
+                @if (canArchiveAccounts) {
+                  <p-button
+                    [icon]="acc.status === 'ARCHIVED' ? 'pi pi-refresh' : 'pi pi-inbox'"
+                    [rounded]="true"
+                    [text]="true"
+                    [severity]="acc.status === 'ARCHIVED' ? 'info' : 'secondary'"
+                    [size]="'small'"
+                    [pTooltip]="acc.status === 'ARCHIVED' ? 'Restore Account' : 'Archive Account'"
+                    (onClick)="onArchiveActionClick(acc)">
+                  </p-button>
+                }
               </div>
             </td>
           </tr>
@@ -440,7 +418,7 @@
           <strong>{{ accountToArchive?.code }} — {{ accountToArchive?.accountName }}</strong>?
         </p>
         <p class="confirm-sub">
-          This account will no longer appear in account selections for new invoices or line items. Existing transactions will remain intact, and you can restore it anytime from the Archived tab.
+          This account will no longer appear in account selections for new invoices or line items. Existing transactions will remain intact, and you can restore it anytime from Chart of Accounts Settings.
         </p>
       </div>
     </div>

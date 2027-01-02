@@ -4,11 +4,38 @@ import { of } from 'rxjs';
 import { MessageService } from 'primeng/api';
 import { MainAccounts } from './main-accounts';
 import { AccountService } from '../../../shared/services/account-service';
+import { OrganizationService } from '../../../shared/services/organization-service';
+import { UserService } from '../../../shared/services/user-service';
 
 describe('MainAccounts', () => {
   let component: MainAccounts;
   let fixture: ComponentFixture<MainAccounts>;
   let accountServiceSpy: jasmine.SpyObj<AccountService>;
+  let organizationServiceSpy: jasmine.SpyObj<OrganizationService>;
+  let userServiceSpy: jasmine.SpyObj<UserService>;
+
+  const setupRole = (role: string) => {
+    organizationServiceSpy.getCurrentOrganization.and.returnValue(
+      of({
+        success: true,
+        message: 'OK',
+        response: 'OK',
+        data: { organizationId: 'org-1', displayName: 'Merra Corp' },
+      } as any)
+    );
+    userServiceSpy.getAuthenticatedUserDetails.and.returnValue(
+      of({
+        success: true,
+        message: 'OK',
+        response: 'OK',
+        data: {
+          organizationAffiliation: {
+            organizations: [{ organizationId: 'org-1', role }],
+          },
+        },
+      } as any)
+    );
+  };
 
   beforeEach(async () => {
     accountServiceSpy = jasmine.createSpyObj('AccountService', [
@@ -19,6 +46,9 @@ describe('MainAccounts', () => {
       'updateAccount',
       'updateAccountStatus',
     ]);
+    organizationServiceSpy = jasmine.createSpyObj('OrganizationService', ['getCurrentOrganization']);
+    userServiceSpy = jasmine.createSpyObj('UserService', ['getAuthenticatedUserDetails']);
+    setupRole('ADMINISTRATOR');
 
     accountServiceSpy.getAllAccounts.and.returnValue(
       of({
@@ -71,6 +101,8 @@ describe('MainAccounts', () => {
       providers: [
         provideRouter([]),
         { provide: AccountService, useValue: accountServiceSpy },
+        { provide: OrganizationService, useValue: organizationServiceSpy },
+        { provide: UserService, useValue: userServiceSpy },
         MessageService,
       ],
     }).compileComponents();
@@ -110,10 +142,6 @@ describe('MainAccounts', () => {
     expect(component.first).toBe(0);
 
     component.onPageChange({ first: 10, rows: 10 });
-    component.setStatusFilter('ARCHIVED');
-    expect(component.first).toBe(0);
-
-    component.onPageChange({ first: 10, rows: 10 });
     component.onSearchChange();
     expect(component.first).toBe(0);
   });
@@ -139,5 +167,29 @@ describe('MainAccounts', () => {
     expect(component.showArchiveDrawer).toBeFalse();
     expect(component.accountToArchive).toBeNull();
     expect(activeAccount.status).toBe('ARCHIVED');
+    expect(component.filteredAccounts.length).toBe(1);
+    expect(component.getCountByCategory('ALL')).toBe(1);
+  });
+
+  it('should show archive button only for ADMINISTRATOR and STANDARD roles', () => {
+    expect(component.canArchiveAccounts).toBeTrue();
+    expect(fixture.nativeElement.querySelectorAll('button .pi-inbox').length).toBe(2);
+
+    setupRole('STANDARD');
+    component.resolvePermissions();
+    fixture.detectChanges();
+    expect(component.canArchiveAccounts).toBeTrue();
+    expect(fixture.nativeElement.querySelectorAll('button .pi-inbox').length).toBe(2);
+
+    for (const restrictedRole of ['SALES', 'PURCHASES', 'SALES_AND_PURCHASES', 'DRAFT_SALES_AND_PURCHASES', 'VIEWER']) {
+      setupRole(restrictedRole);
+      component.resolvePermissions();
+      fixture.detectChanges();
+      expect(component.canArchiveAccounts).toBeFalse();
+      expect(fixture.nativeElement.querySelectorAll('button .pi-inbox').length).toBe(0);
+
+      component.onArchiveActionClick(component.accounts[0]);
+      expect(component.showArchiveDrawer).toBeFalse();
+    }
   });
 });

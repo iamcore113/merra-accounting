@@ -199,6 +199,13 @@
                 <h2 class="settings-column-title">Organization</h2>
 
                 <div class="settings-column-list">
+                  <a routerLink="/main/profile" class="menu-item settings-menu-item" (click)="closeSettingsMenu()">
+                    <div class="item-text">
+                      <span class="item-title">Accounts &amp; Settings</span>
+                      <span class="item-desc">Profile information &amp; settings</span>
+                    </div>
+                  </a>
+
                   <a routerLink="/main/accounts" class="menu-item settings-menu-item" (click)="closeSettingsMenu()">
                     <div class="item-text">
                       <span class="item-title">Chart of Accounts</span>
