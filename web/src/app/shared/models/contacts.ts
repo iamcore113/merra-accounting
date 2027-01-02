@@ -209,3 +209,12 @@ export interface ContactImportCommitResponse {
 	failedCount: number;
 	results: ContactImportRowResult[];
 }
+
+export interface ContactDeleteCheckResponse {
+	canDelete: boolean;
+	customerInvoiceCount: number;
+	supplierInvoiceCount: number;
+	invoiceReminderLogCount: number;
+	totalLinkedRecords: number;
+	reason: string | null;
+}

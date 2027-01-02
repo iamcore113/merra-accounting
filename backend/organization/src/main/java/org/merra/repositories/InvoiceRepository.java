@@ -92,4 +92,16 @@ public interface InvoiceRepository extends JpaRepository<Invoice, UUID> {
 			@Param("organizationId") UUID organizationId,
 			@Param("minDueDate") LocalDate minDueDate,
 			@Param("maxDueDate") LocalDate maxDueDate);
+
+	@Query("""
+			SELECT COUNT(i)
+			FROM Invoice i
+			WHERE i.contact.id = :contactId
+			  AND i.organization.id = :organizationId
+			  AND UPPER(i.type.type) = UPPER(:invoiceType)
+			""")
+	long countByContactIdAndOrganizationIdAndType(
+			@Param("contactId") UUID contactId,
+			@Param("organizationId") UUID organizationId,
+			@Param("invoiceType") String invoiceType);
 }

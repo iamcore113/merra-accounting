@@ -942,44 +942,122 @@
     </form>
   }
 
-  <!-- Delete Confirmation Dialog -->
-  <p-dialog
+  <!-- Delete Contact Right Sidebar Drawer -->
+  <p-drawer
     header="Delete Contact"
     [(visible)]="showDeleteDialog"
+    position="right"
     [modal]="true"
     [closable]="!isDeleting"
-    [draggable]="false"
-    [resizable]="false"
-    styleClass="delete-confirm-dialog"
-    [style]="{ width: '440px' }">
-    <div class="dialog-body">
-      <div class="dialog-icon-wrapper">
-        <i class="pi pi-exclamation-triangle dialog-warning-icon"></i>
+    [dismissible]="!isDeleting"
+    styleClass="delete-confirm-drawer"
+    [style]="{ width: '480px', maxWidth: '95vw' }"
+    (onHide)="closeDeleteDialog()">
+    <div class="delete-drawer-content">
+      <div class="delete-target-card">
+        <span class="target-label">Contact</span>
+        <span class="target-name">{{ contact?.name }}</span>
+        @if (contact?.accountNumber) {
+          <span class="target-meta">{{ contact?.accountNumber }} • {{ relationshipLabel }}</span>
+        } @else {
+          <span class="target-meta">{{ relationshipLabel }}</span>
+        }
       </div>
-      <div class="dialog-text">
-        <p class="dialog-prompt">Are you sure you want to delete this contact?</p>
-        <p class="dialog-target-name font-medium">{{ contact?.name }}</p>
-        <p class="dialog-subtext">This action cannot be undone and will permanently remove this record from your organization.</p>
-      </div>
+
+      @if (isCheckingDelete) {
+        <div class="delete-checking-state">
+          <i class="pi pi-spin pi-spinner"></i>
+          <span>Checking for linked financial records...</span>
+        </div>
+      } @else if (deleteCheckError) {
+        <div class="delete-blocked-banner">
+          <div class="banner-icon-wrapper">
+            <i class="pi pi-exclamation-circle"></i>
+          </div>
+          <div class="banner-text">
+            <p class="banner-title">Unable to verify linked records</p>
+            <p class="banner-desc">{{ deleteCheckError }}</p>
+          </div>
+        </div>
+      } @else if (deleteCheck && !deleteCheck.canDelete) {
+        <div class="delete-blocked-banner">
+          <div class="banner-icon-wrapper">
+            <i class="pi pi-lock"></i>
+          </div>
+          <div class="banner-text">
+            <p class="banner-title">Cannot Permanently Delete Contact</p>
+            <p class="banner-desc">{{ deleteCheck.reason }}</p>
+          </div>
+        </div>
+
+        <div class="linked-records-card">
+          <h4 class="linked-records-title">Existing Financial &amp; Audit Records</h4>
+          <ul class="linked-records-list">
+            @if (deleteCheck.customerInvoiceCount > 0) {
+              <li>
+                <span class="record-label"><i class="pi pi-file"></i> Customer Invoices</span>
+                <span class="record-count">{{ deleteCheck.customerInvoiceCount }}</span>
+              </li>
+            }
+            @if (deleteCheck.supplierInvoiceCount > 0) {
+              <li>
+                <span class="record-label"><i class="pi pi-receipt"></i> Supplier Bills / Invoices</span>
+                <span class="record-count">{{ deleteCheck.supplierInvoiceCount }}</span>
+              </li>
+            }
+            @if (deleteCheck.invoiceReminderLogCount > 0) {
+              <li>
+                <span class="record-label"><i class="pi pi-bell"></i> Invoice Reminder Logs</span>
+                <span class="record-count">{{ deleteCheck.invoiceReminderLogCount }}</span>
+              </li>
+            }
+          </ul>
+          <p class="linked-records-note">
+            Deleting a contact with existing financial records would break accounting and audit history.
+            If you no longer transact with this contact, edit its status to <strong>Archived</strong> instead.
+          </p>
+        </div>
+      } @else {
+        <div class="dialog-body">
+          <div class="dialog-icon-wrapper">
+            <i class="pi pi-exclamation-triangle dialog-warning-icon"></i>
+          </div>
+          <div class="dialog-text">
+            <p class="dialog-prompt">Are you sure you want to delete this contact?</p>
+            <p class="dialog-subtext">
+              This contact has no linked financial records. This action cannot be undone and will permanently remove this record from your organization.
+            </p>
+          </div>
+        </div>
+      }
     </div>
 
     <ng-template #footer>
       <div class="dialog-actions">
-        <p-button
-          label="Cancel"
-          [outlined]="true"
-          [size]="'small'"
-          [disabled]="isDeleting"
-          (click)="closeDeleteDialog()"></p-button>
+        @if (deleteCheck && !deleteCheck.canDelete) {
+          <p-button
+            label="Close"
+            [outlined]="true"
+            [size]="'small'"
+            (click)="closeDeleteDialog()"></p-button>
+        } @else {
+          <p-button
+            label="Cancel"
+            [outlined]="true"
+            [size]="'small'"
+            [disabled]="isDeleting"
+            (click)="closeDeleteDialog()"></p-button>
 
-        <p-button
-          label="Delete Contact"
-          icon="pi pi-trash"
-          severity="danger"
-          [size]="'small'"
-          [loading]="isDeleting"
-          (click)="confirmDelete()"></p-button>
+          <p-button
+            label="Delete Contact"
+            icon="pi pi-trash"
+            severity="danger"
+            [size]="'small'"
+            [disabled]="isCheckingDelete || !!deleteCheckError"
+            [loading]="isDeleting"
+            (click)="confirmDelete()"></p-button>
+        }
       </div>
     </ng-template>
-  </p-dialog>
+  </p-drawer>
 </section>

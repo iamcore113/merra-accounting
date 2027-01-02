@@ -210,7 +210,7 @@ public class CustomRestExceptionHandler extends ResponseEntityExceptionHandler {
          * @param ex - {EntityExistsException} object
          * @return - {ResponseEntity}
          */
-        @ExceptionHandler({ EntityExistsException.class, ResourceAlreadyExistsException.class })
+        @ExceptionHandler({ EntityExistsException.class, ResourceAlreadyExistsException.class, IllegalStateException.class })
         public ResponseEntity<Object> entityExistsException(RuntimeException ex) {
                 ApiError apiError = new ApiError(
                                 ex.getLocalizedMessage(), false, HttpStatus.CONFLICT);

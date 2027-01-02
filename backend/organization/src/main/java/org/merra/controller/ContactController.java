@@ -10,6 +10,7 @@ import java.util.List;
 
 import org.merra.api.ApiResponse;
 import org.merra.dto.ContactAccountNumberExistsResponse;
+import org.merra.dto.ContactDeleteCheckResponse;
 import org.merra.dto.ContactDetailResponse;
 import org.merra.dto.ContactImportCommitRequest;
 import org.merra.dto.ContactImportCommitResponse;
@@ -134,6 +135,19 @@ public class ContactController {
 		response.setSuccess(true);
 		response.setResponse(HttpStatus.OK);
 		response.setData(detail);
+		return ResponseEntity.ok(response);
+	}
+
+	@PreAuthorize("hasAnyAuthority('CONTACT_CUSTOMER_WRITE', 'CONTACT_SUPPLIER_WRITE', 'CONTACT_WRITE')")
+	@GetMapping("{id}/delete-check")
+	public ResponseEntity<ApiResponse<ContactDeleteCheckResponse>> checkContactDeletion(
+			@PathVariable("id") java.util.UUID contactId) {
+		ContactDeleteCheckResponse check = contactService.checkContactDeletion(contactId);
+		ApiResponse<ContactDeleteCheckResponse> response = new ApiResponse<>();
+		response.setMessage("Contact deletion check completed");
+		response.setSuccess(true);
+		response.setResponse(HttpStatus.OK);
+		response.setData(check);
 		return ResponseEntity.ok(response);
 	}
 

@@ -5,6 +5,7 @@ import java.util.Locale;
 import java.util.UUID;
 
 import org.merra.dto.CompleteContactRequest;
+import org.merra.dto.ContactDeleteCheckResponse;
 import org.merra.dto.ContactDetailResponse;
 import org.merra.dto.ContactResponse;
 import org.merra.dto.ContactsByOrganizationResponse;
@@ -20,10 +21,13 @@ import org.merra.exception.ResourceAlreadyExistsException;
 import org.merra.exceptions.OrganizationExceptions;
 import org.merra.mapper.ContactMapper;
 import org.merra.repositories.ContactRepository;
+import org.merra.repositories.InvoiceReminderLogRepository;
+import org.merra.repositories.InvoiceRepository;
 import org.merra.repositories.OrganizationRepository;
 import org.merra.repositories.UserWorkspaceStateRepository;
 import org.merra.repositories.projections.ContactsByOrganizationSelection;
 import org.merra.security.OrganizationAccessGuard;
+import org.merra.utilities.InvoiceConstants;
 import org.merra.utilities.PaymentTermsCalculator;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.Page;
@@ -44,6 +48,8 @@ public class ContactService {
 	private final ContactMapper contactMapper;
 	private final NetworkKeyService networkKeyService;
 	private final OrganizationAccessGuard organizationAccessGuard;
+	private final InvoiceRepository invoiceRepository;
+	private final InvoiceReminderLogRepository invoiceReminderLogRepository;
 
 	public ContactService(
 			OrganizationRepository organizationRepository,
@@ -52,7 +58,7 @@ public class ContactService {
 			ContactMapper contactMapper,
 			NetworkKeyService networkKeyService) {
 		this(organizationRepository, userWorkspaceStateRepository, contactRepository,
-				contactMapper, networkKeyService, null);
+				contactMapper, networkKeyService, null, null, null);
 	}
 
 	@Autowired
@@ -62,13 +68,17 @@ public class ContactService {
 			ContactRepository contactRepository,
 			ContactMapper contactMapper,
 			NetworkKeyService networkKeyService,
-			@Autowired(required = false) OrganizationAccessGuard organizationAccessGuard) {
+			@Autowired(required = false) OrganizationAccessGuard organizationAccessGuard,
+			@Autowired(required = false) InvoiceRepository invoiceRepository,
+			@Autowired(required = false) InvoiceReminderLogRepository invoiceReminderLogRepository) {
 		this.organizationRepository = organizationRepository;
 		this.userWorkspaceStateRepository = userWorkspaceStateRepository;
 		this.contactRepository = contactRepository;
 		this.contactMapper = contactMapper;
 		this.networkKeyService = networkKeyService;
 		this.organizationAccessGuard = organizationAccessGuard;
+		this.invoiceRepository = invoiceRepository;
+		this.invoiceReminderLogRepository = invoiceReminderLogRepository;
 	}
 
 	/**
@@ -351,6 +361,26 @@ public class ContactService {
 		return contactMapper.toContactDetailResponse(updated);
 	}
 
+	public ContactDeleteCheckResponse checkContactDeletion(UUID contactId) {
+		if (contactId == null) {
+			throw new IllegalArgumentException("Contact ID cannot be null");
+		}
+		final UUID organizationId = userWorkspaceStateRepository.findCurrentOrganizationByPrincipal()
+				.orElseThrow(() -> new EntityNotFoundException(OrganizationExceptions.NOT_FOUND_CURRENT_ORGANIZATION))
+				.getId();
+
+		Contact contact = contactRepository.findByIdAndOrganizationId(contactId, organizationId)
+				.orElseThrow(() -> new EntityNotFoundException("Contact not found with ID: " + contactId));
+
+		if (organizationAccessGuard != null) {
+			organizationAccessGuard.checkContactWrite(
+					Boolean.TRUE.equals(contact.getIsCustomer()),
+					Boolean.TRUE.equals(contact.getIsSupplier()));
+		}
+
+		return buildDeleteCheck(contactId, organizationId);
+	}
+
 	public void deleteContact(UUID contactId) {
 		if (contactId == null) {
 			throw new IllegalArgumentException("Contact ID cannot be null");
@@ -368,7 +398,42 @@ public class ContactService {
 					Boolean.TRUE.equals(contact.getIsSupplier()));
 		}
 
+		ContactDeleteCheckResponse check = buildDeleteCheck(contactId, organizationId);
+		if (!check.canDelete()) {
+			throw new IllegalStateException(check.reason());
+		}
+
 		contactRepository.delete(contact);
+	}
+
+	private ContactDeleteCheckResponse buildDeleteCheck(UUID contactId, UUID organizationId) {
+		long customerInvoiceCount = invoiceRepository != null
+				? invoiceRepository.countByContactIdAndOrganizationIdAndType(
+						contactId, organizationId, InvoiceConstants.INVOICE_TYPE_CUSTOMER_INVOICE)
+				: 0L;
+		long supplierInvoiceCount = invoiceRepository != null
+				? invoiceRepository.countByContactIdAndOrganizationIdAndType(
+						contactId, organizationId, InvoiceConstants.INVOICE_TYPE_SUPPLIER_INVOICE)
+				: 0L;
+		long reminderLogCount = invoiceReminderLogRepository != null
+				? invoiceReminderLogRepository.countByContactIdAndOrganizationId(contactId, organizationId)
+				: 0L;
+
+		long totalLinked = customerInvoiceCount + supplierInvoiceCount + reminderLogCount;
+		boolean canDelete = totalLinked == 0;
+		String reason = canDelete
+				? null
+				: "This contact cannot be permanently deleted because it has existing financial records ("
+						+ totalLinked + " linked record" + (totalLinked == 1 ? "" : "s")
+						+ "). Archive the contact instead to preserve audit and accounting history.";
+
+		return new ContactDeleteCheckResponse(
+				canDelete,
+				customerInvoiceCount,
+				supplierInvoiceCount,
+				reminderLogCount,
+				totalLinked,
+				reason);
 	}
 
 	private PaymentTermsEmb resolveScopedContactPaymentTerms(

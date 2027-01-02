@@ -9,7 +9,7 @@ import { TooltipModule } from 'primeng/tooltip';
 import { InputTextModule } from 'primeng/inputtext';
 import { CheckboxModule } from 'primeng/checkbox';
 import { SelectModule } from 'primeng/select';
-import { DialogModule } from 'primeng/dialog';
+import { DrawerModule } from 'primeng/drawer';
 import { MessageService } from 'primeng/api';
 
 import { ContactService } from '../../../../shared/services/contact-service';
@@ -17,7 +17,7 @@ import { InvoiceReminderService } from '../../../../shared/services/invoice-remi
 import { LocalStorageService } from '../../../../shared/services/local-storage-service';
 import { NetworkKeyService } from '../../../../shared/services/network-key-service';
 import { OrganizationService } from '../../../../shared/services/organization-service';
-import { ContactDetailResponse, UpdateContactRequest } from '../../../../shared/models/contacts';
+import { ContactDeleteCheckResponse, ContactDetailResponse, UpdateContactRequest } from '../../../../shared/models/contacts';
 import { PaymentTermRule, PaymentTerms, PaymentTermTypes } from '../../../../shared/models/organization';
 import { ResolveNetworkKeyResponse } from '../../../../shared/models/network-key';
 import { Config, SuccessResponse } from '../../../../shared/models/api_response';
@@ -48,7 +48,7 @@ import {
     InputTextModule,
     CheckboxModule,
     SelectModule,
-    DialogModule,
+    DrawerModule,
     PaymentTermsReminder,
   ],
   templateUrl: './contact-detail.html',
@@ -86,6 +86,9 @@ export class ContactDetail implements OnInit {
 
   // Delete state
   showDeleteDialog = false;
+  isCheckingDelete = false;
+  deleteCheck: ContactDeleteCheckResponse | null = null;
+  deleteCheckError: string | null = null;
   isDeleting = false;
   canManageInvoiceReminders = false;
 
@@ -630,14 +633,44 @@ export class ContactDetail implements OnInit {
   // Delete methods
   openDeleteDialog(): void {
     this.showDeleteDialog = true;
+    this.deleteCheck = null;
+    this.deleteCheckError = null;
+
+    if (!this.contactId) {
+      return;
+    }
+
+    this.isCheckingDelete = true;
+    this.contactService.checkContactDeletion(this.contactId).subscribe({
+      next: (res) => {
+        this.isCheckingDelete = false;
+        if (res.success && res.data) {
+          this.deleteCheck = res.data;
+        } else {
+          this.deleteCheckError = res.message || 'Could not verify whether this contact has linked financial records.';
+        }
+        this.cdr.markForCheck();
+      },
+      error: (err) => {
+        this.isCheckingDelete = false;
+        this.deleteCheckError =
+          err.error?.message || err.message || 'Could not verify whether this contact has linked financial records.';
+        this.cdr.markForCheck();
+      },
+    });
   }
 
   closeDeleteDialog(): void {
     this.showDeleteDialog = false;
+    this.isCheckingDelete = false;
+    this.deleteCheck = null;
+    this.deleteCheckError = null;
   }
 
   confirmDelete(): void {
-    if (!this.contactId) return;
+    if (!this.contactId || this.isCheckingDelete || (this.deleteCheck && !this.deleteCheck.canDelete)) {
+      return;
+    }
     this.isDeleting = true;
 
     this.contactService.deleteContact(this.contactId).subscribe({

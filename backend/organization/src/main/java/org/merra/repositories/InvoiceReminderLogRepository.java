@@ -19,4 +19,14 @@ public interface InvoiceReminderLogRepository extends JpaRepository<InvoiceRemin
     boolean existsByInvoiceIdAndDueDateSnapshot(
             @Param("invoiceId") UUID invoiceId,
             @Param("dueDateSnapshot") LocalDate dueDateSnapshot);
+
+    @Query("""
+            SELECT COUNT(l)
+            FROM InvoiceReminderLog l
+            WHERE l.contact.id = :contactId
+              AND l.organization.id = :organizationId
+            """)
+    long countByContactIdAndOrganizationId(
+            @Param("contactId") UUID contactId,
+            @Param("organizationId") UUID organizationId);
 }

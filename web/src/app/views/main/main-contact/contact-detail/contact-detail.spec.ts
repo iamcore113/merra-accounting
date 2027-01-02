@@ -50,6 +50,7 @@ describe('ContactDetail', () => {
     contactServiceSpy = jasmine.createSpyObj('ContactService', [
       'getContactById',
       'updateContact',
+      'checkContactDeletion',
       'deleteContact',
       'checkAccountNumberExists',
     ]);
@@ -61,6 +62,21 @@ describe('ContactDetail', () => {
     ]);
 
     contactServiceSpy.getContactById.and.returnValue(of(mockResponse));
+    contactServiceSpy.checkContactDeletion.and.returnValue(
+      of({
+        success: true,
+        message: 'Checked',
+        response: 200,
+        data: {
+          canDelete: true,
+          customerInvoiceCount: 0,
+          supplierInvoiceCount: 0,
+          invoiceReminderLogCount: 0,
+          totalLinkedRecords: 0,
+          reason: null,
+        },
+      })
+    );
     networkKeyServiceSpy.resolveNetworkKey.and.returnValue(
       of({
         success: true,
@@ -278,5 +294,30 @@ describe('ContactDetail', () => {
       })
     );
     expect(router.navigate).toHaveBeenCalledWith(['/main/contacts']);
+  });
+
+  it('should block confirmDelete when contact has linked financial records', () => {
+    contactServiceSpy.checkContactDeletion.and.returnValue(
+      of({
+        success: true,
+        message: 'Checked',
+        response: 200,
+        data: {
+          canDelete: false,
+          customerInvoiceCount: 2,
+          supplierInvoiceCount: 1,
+          invoiceReminderLogCount: 0,
+          totalLinkedRecords: 3,
+          reason: 'This contact cannot be permanently deleted because it has existing financial records.',
+        },
+      })
+    );
+
+    component.openDeleteDialog();
+    expect(component.deleteCheck?.canDelete).toBeFalse();
+    expect(component.deleteCheck?.totalLinkedRecords).toBe(3);
+
+    component.confirmDelete();
+    expect(contactServiceSpy.deleteContact).not.toHaveBeenCalled();
   });
 });

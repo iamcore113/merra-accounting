@@ -7,6 +7,7 @@ import {
   CREATE_CONTACT,
   CHECK_CONTACT_ACCOUNT_NUMBER,
   CONTACT_DETAILS,
+  CONTACT_DELETE_CHECK,
   IMPORT_CONTACTS_PARSE,
   IMPORT_CONTACTS_PREVIEW,
   IMPORT_CONTACTS_COMMIT,
@@ -17,6 +18,7 @@ import { Config, SuccessResponse } from '../models/api_response';
 import {
   CreateContactRequest,
   ContactAccountNumberExistsResponse,
+  ContactDeleteCheckResponse,
   ContactDetailResponse,
   UpdateContactRequest,
   ContactsPageResponse,
@@ -78,6 +80,12 @@ export class ContactService {
 
   updateContact(id: string, request: UpdateContactRequest): Observable<SuccessResponse<ContactDetailResponse>> {
     return this.http.put<SuccessResponse<ContactDetailResponse>>(CONTACT_DETAILS(id), request, {
+      context: new HttpContext().set(IS_AUTHENTICATED, true),
+    });
+  }
+
+  checkContactDeletion(id: string): Observable<SuccessResponse<ContactDeleteCheckResponse>> {
+    return this.http.get<SuccessResponse<ContactDeleteCheckResponse>>(CONTACT_DELETE_CHECK(id), {
       context: new HttpContext().set(IS_AUTHENTICATED, true),
     });
   }
