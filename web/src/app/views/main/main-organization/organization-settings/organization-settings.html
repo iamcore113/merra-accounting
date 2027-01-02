@@ -2,10 +2,19 @@
   <!-- Settings Breadcrumb & Top Bar -->
   <header class="settings-top-bar">
     <div class="top-nav-left">
-      <button type="button" class="back-profile-btn" (click)="backToProfile()">
-        <i class="pi pi-arrow-left"></i>
-        <span>Organization Profile</span>
-      </button>
+      <div class="top-nav-links">
+        <button type="button" class="back-profile-btn" (click)="backToProfile()">
+          <i class="pi pi-arrow-left"></i>
+          <span>Organization Profile</span>
+        </button>
+        @if (canManageMembers) {
+          <span class="nav-link-sep" aria-hidden="true">&middot;</span>
+          <button type="button" class="back-profile-btn manage-members-link" (click)="navigateToMembers()">
+            <i class="pi pi-users"></i>
+            <span>Manage Members</span>
+          </button>
+        }
+      </div>
 
       <div class="settings-title-group">
         <h1 class="settings-title">Organization Settings</h1>
@@ -50,7 +59,7 @@
       </div>
       <div class="tab-text">
         <span class="tab-label">Manage details</span>
-        <span class="tab-sub">Names, description, status, addresses, contacts &amp; members</span>
+        <span class="tab-sub">Names, description, status, addresses &amp; contacts</span>
       </div>
     </button>
 
@@ -419,145 +428,6 @@
           }
         </div>
       </div>
-
-      <!-- Section 1.6: Manage Organization Members (Administrator & Standard only) -->
-      @if (canManageMembers) {
-        <div class="settings-card members-management-card">
-          <div class="settings-card-header">
-            <div class="card-header-left">
-              <i class="pi pi-users section-icon"></i>
-              <div>
-                <h3 class="section-title">Manage Organization Members</h3>
-                <p class="section-desc">
-                  Review all active members and pending invitees, update their organization roles, or remove them from this organization
-                </p>
-              </div>
-            </div>
-            <div class="members-header-actions">
-              <span class="active-fiscal-tag">
-                Total: <strong>{{ organizationMembers.length }}</strong>
-              </span>
-              <p-button
-                label="Invite Member"
-                icon="pi pi-user-plus"
-                [size]="'small'"
-                [outlined]="true"
-                (click)="selectCategory('network-keys')">
-              </p-button>
-            </div>
-          </div>
-
-          <div class="settings-card-body">
-            @if (organizationMembers.length > 0) {
-              <div class="members-search-bar">
-                <input
-                  pInputText
-                  [pSize]="'small'"
-                  type="text"
-                  [(ngModel)]="memberSearch"
-                  placeholder="Search members by name, email, or role..."
-                  aria-label="Search organization members"
-                  class="full-width" />
-              </div>
-            }
-
-            @if (isLoadingMembers) {
-              <div class="members-loading-list">
-                <p-skeleton width="100%" height="3.75rem"></p-skeleton>
-                <p-skeleton width="100%" height="3.75rem"></p-skeleton>
-              </div>
-            } @else if (filteredOrganizationMembers.length > 0) {
-              <div class="manage-members-list" role="list">
-                @for (member of filteredOrganizationMembers; track member.id || member.email) {
-                  <div
-                    class="manage-member-row"
-                    role="listitem"
-                    [class.is-pending]="member.status === 'PENDING'"
-                    [class.is-creator]="member.isCreator">
-                    <div class="member-info-col">
-                      <div
-                        class="member-initials-badge"
-                        [class.pending]="member.status === 'PENDING'"
-                        [class.creator]="member.isCreator">
-                        @if (member.status === 'PENDING') {
-                          <i class="pi pi-envelope"></i>
-                        } @else {
-                          <span>{{ getMemberInitials(member) }}</span>
-                        }
-                      </div>
-
-                      <div class="member-meta-text">
-                        <div class="member-name-line">
-                          <span class="member-display-name">{{ getMemberDisplayName(member) }}</span>
-                          @if (isCurrentUserMember(member)) {
-                            <span class="member-you-pill">You</span>
-                          }
-                          @if (member.isCreator) {
-                            <span class="member-owner-pill">
-                              <i class="pi pi-crown"></i> Owner
-                            </span>
-                          }
-                          @if (member.status === 'PENDING') {
-                            <span class="member-status-pill pending">Pending Invitee</span>
-                          } @else {
-                            <span class="member-status-pill active">Active</span>
-                          }
-                        </div>
-                        <span class="member-email-line">{{ member.email }}</span>
-                      </div>
-                    </div>
-
-                    <div class="member-controls-col">
-                      @if (member.isCreator) {
-                        <span class="creator-role-locked" pTooltip="The organization creator's role cannot be changed" tooltipPosition="top">
-                          <i class="pi pi-lock"></i>
-                          {{ getMemberRoleLabel(member.role, true) }}
-                        </span>
-                      } @else {
-                        <p-select
-                          class="member-role-select"
-                          [options]="invitationRoles"
-                          optionLabel="label"
-                          optionValue="value"
-                          [size]="'small'"
-                          [ngModel]="memberRoleSelections[member.id]"
-                          (ngModelChange)="onMemberRoleChange(member, $event)"
-                          [disabled]="!!updatingMemberRoleIds[member.id] || !!removingMemberIds[member.id]"
-                          [ariaLabel]="'Change role for ' + getMemberDisplayName(member)">
-                        </p-select>
-
-                        <button
-                          type="button"
-                          class="remove-member-btn"
-                          [disabled]="!!removingMemberIds[member.id] || !!updatingMemberRoleIds[member.id]"
-                          pTooltip="Remove member from organization"
-                          tooltipPosition="top"
-                          [attr.aria-label]="'Remove ' + getMemberDisplayName(member)"
-                          (click)="confirmRemoveOrganizationMember(member)">
-                          <i class="pi" [ngClass]="removingMemberIds[member.id] ? 'pi-spin pi-spinner' : 'pi-trash'"></i>
-                          <span>Remove</span>
-                        </button>
-                      }
-                    </div>
-                  </div>
-                }
-              </div>
-            } @else {
-              <div class="empty-state-block">
-                <i class="pi pi-users empty-state-icon"></i>
-                <h4 class="empty-title">
-                  {{ memberSearch.trim() ? 'No matching members found' : 'No Organization Members Found' }}
-                </h4>
-                <p class="empty-desc">
-                  {{ memberSearch.trim()
-                    ? 'Try adjusting your search query to find a specific team member.'
-                    : 'Invite team members to collaborate on this organization.' }}
-                </p>
-              </div>
-            }
-          </div>
-        </div>
-      }
     </div>
   }
 
@@ -1816,75 +1686,4 @@
       </div>
     </ng-template>
   </p-dialog>
-
-  <!-- Remove Organization Member Right-Side Drawer -->
-  <p-drawer
-    header="Remove Organization Member"
-    [(visible)]="showRemoveMemberDrawer"
-    position="right"
-    [modal]="true"
-    [closable]="!isRemovingSelectedMember"
-    [dismissible]="!isRemovingSelectedMember"
-    [style]="{ width: '440px', maxWidth: '95vw' }"
-    styleClass="remove-member-drawer"
-    (onHide)="closeRemoveMemberDrawer()">
-    @if (memberToRemove; as target) {
-      <div class="remove-member-warn-banner">
-        <i class="pi pi-exclamation-triangle warn-icon"></i>
-        <div class="warn-text-group">
-          <h4 class="warn-title">Confirm Member Removal</h4>
-          <p class="warn-desc">
-            Removing <strong>{{ getMemberDisplayName(target) }}</strong> will immediately revoke their access to this organization’s workspace, accounting records, and invoices.
-          </p>
-        </div>
-      </div>
-
-      <div class="remove-member-summary-card">
-        <div class="summary-header">Member Details</div>
-        <div class="summary-row">
-          <span class="summary-label">Member</span>
-          <span class="summary-value">{{ getMemberDisplayName(target) }}</span>
-        </div>
-        <div class="summary-row">
-          <span class="summary-label">Email</span>
-          <span class="summary-value">{{ target.email }}</span>
-        </div>
-        <div class="summary-row">
-          <span class="summary-label">Current Role</span>
-          <span class="summary-value">{{ getMemberRoleLabel(target.role, target.isCreator) }}</span>
-        </div>
-        <div class="summary-row">
-          <span class="summary-label">Status</span>
-          <span class="summary-value">
-            @if (target.status === 'PENDING') {
-              <span class="member-status-pill pending">Pending Invitee</span>
-            } @else {
-              <span class="member-status-pill active">Active</span>
-            }
-          </span>
-        </div>
-      </div>
-    }
-
-    <ng-template #footer>
-      <div class="drawer-footer-actions">
-        <p-button
-          label="Cancel"
-          [outlined]="true"
-          [size]="'small'"
-          [disabled]="isRemovingSelectedMember"
-          (onClick)="closeRemoveMemberDrawer()">
-        </p-button>
-        <p-button
-          label="Remove Member"
-          severity="danger"
-          icon="pi pi-trash"
-          [size]="'small'"
-          [loading]="isRemovingSelectedMember"
-          [disabled]="isRemovingSelectedMember"
-          (onClick)="executeRemoveOrganizationMember()">
-        </p-button>
-      </div>
-    </ng-template>
-  </p-drawer>
 </section>

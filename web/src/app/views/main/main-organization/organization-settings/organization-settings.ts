@@ -10,7 +10,6 @@ import { ButtonModule } from 'primeng/button';
 import { ProgressSpinnerModule } from 'primeng/progressspinner';
 import { TooltipModule } from 'primeng/tooltip';
 import { DialogModule } from 'primeng/dialog';
-import { DrawerModule } from 'primeng/drawer';
 import { TagModule } from 'primeng/tag';
 import { SkeletonModule } from 'primeng/skeleton';
 import { DialogService } from 'primeng/dynamicdialog';
@@ -25,6 +24,7 @@ import { InvoiceReminderService } from '../../../../shared/services/invoice-remi
 import { UserService } from '../../../../shared/services/user-service';
 import { UtilityService } from '../../../../shared/services/utility-service';
 import { LocalStorageService } from '../../../../shared/services/local-storage-service';
+import { isOrganizationMemberManagerRole } from '../../../../shared/guards/organization-members-guard';
 import {
   CurrentOrganizationResponse,
   OrganizationMetaDataResponse,
@@ -35,7 +35,6 @@ import {
   CurrentOrganizationResponseFinancialYear,
   CurrentOrganizationResponseContactAddress,
   CurrentOrganizationResponseExternalLink,
-  OrganizationMemberResponse,
   PaymentTermRule,
   PaymentTerms,
   PaymentTermTypes,
@@ -86,7 +85,6 @@ export interface SocialPlatformOption {
     ProgressSpinnerModule,
     TooltipModule,
     DialogModule,
-    DrawerModule,
     TagModule,
     SkeletonModule,
     FormsModule,
@@ -297,22 +295,13 @@ export class OrganizationSettings implements OnInit {
 
   private monthAbbreviations = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
-  // Invoice Reminders & Member Management state (accessible strictly to ADMINISTRATOR and STANDARD)
+  // Invoice Reminders & Member Management Access state (accessible strictly to ADMINISTRATOR and STANDARD)
   currentUserOrgRole: string | null = null;
   currentUserId: string | null = null;
   currentUserEmail: string | null = null;
   canManageInvoiceReminders = false;
   canManageMembers = false;
   isCheckingReminderPermission = true;
-  organizationMembers: OrganizationMemberResponse[] = [];
-  isLoadingMembers = false;
-  memberSearch = '';
-  memberRoleSelections: Record<string, string> = {};
-  updatingMemberRoleIds: Record<string, boolean> = {};
-  removingMemberIds: Record<string, boolean> = {};
-  showRemoveMemberDrawer = false;
-  memberToRemove: OrganizationMemberResponse | null = null;
-  isRemovingSelectedMember = false;
   isLoadingInvoiceReminders = false;
   isSavingInvoiceReminders = false;
   isLoadingReminderContacts = false;
@@ -1781,6 +1770,10 @@ export class OrganizationSettings implements OnInit {
     this.router.navigate(['/main/organization']);
   }
 
+  navigateToMembers(): void {
+    this.router.navigate(['/main/organization/members']);
+  }
+
   onCreateAnotherOrganization(): void {
     const email =
       this.localStorage.getItem('user_email') ||
@@ -1797,16 +1790,8 @@ export class OrganizationSettings implements OnInit {
     this.router.navigate(['/select-organization']);
   }
 
-  private static readonly REMINDER_ALLOWED_ROLES = new Set([
-    'ADMINISTRATOR',
-    'CREATOR',
-    'ADVISOR',
-    'STANDARD',
-  ]);
-
   private isAllowedReminderRole(rawRole?: string | null): boolean {
-    const normalized = (rawRole || '').trim().toUpperCase().replace(/^ROLE_/, '');
-    return OrganizationSettings.REMINDER_ALLOWED_ROLES.has(normalized);
+    return isOrganizationMemberManagerRole(rawRole);
   }
 
   private loadCurrentUserRoleAndReminders(organizationId: string): void {
@@ -1827,7 +1812,6 @@ export class OrganizationSettings implements OnInit {
           this.canManageInvoiceReminders = allowed;
           this.canManageMembers = allowed;
           if (allowed) {
-            this.loadOrganizationMembers();
             this.loadInvoiceReminderSettings();
             this.loadReminderCustomerContacts();
           }
@@ -1841,215 +1825,6 @@ export class OrganizationSettings implements OnInit {
         this.isCheckingReminderPermission = false;
         this.canManageInvoiceReminders = false;
         this.canManageMembers = false;
-        this.cdr.markForCheck();
-      }
-    });
-  }
-
-  loadOrganizationMembers(): void {
-    if (!this.canManageMembers || !this.organizationService.getOrganizationMembers) {
-      return;
-    }
-    this.isLoadingMembers = true;
-    this.organizationService.getOrganizationMembers().subscribe({
-      next: (res: Config) => {
-        this.isLoadingMembers = false;
-        if (res.success && 'data' in res && Array.isArray(res.data)) {
-          this.organizationMembers = res.data as OrganizationMemberResponse[];
-          this.memberRoleSelections = {};
-          for (const member of this.organizationMembers) {
-            this.memberRoleSelections[member.id] = this.normalizeMemberRole(member.role);
-          }
-        } else {
-          this.organizationMembers = [];
-          this.memberRoleSelections = {};
-        }
-        this.cdr.markForCheck();
-      },
-      error: (err) => {
-        this.isLoadingMembers = false;
-        if (err?.status === 403) {
-          this.canManageMembers = false;
-        }
-        this.cdr.markForCheck();
-      }
-    });
-  }
-
-  normalizeMemberRole(role?: string | null): string {
-    const normalized = (role || '').trim().toUpperCase().replace(/^ROLE_/, '');
-    if (normalized === 'CREATOR' || normalized === 'ADVISOR') return 'ADMINISTRATOR';
-    if (normalized === 'INVOICE_ONLY') return 'SALES';
-    if (normalized === 'READ_ONLY' || normalized === 'MEMBER' || !normalized) return 'VIEWER';
-    return normalized;
-  }
-
-  getMemberDisplayName(member: OrganizationMemberResponse): string {
-    if (member.fullName && member.fullName.trim()) {
-      return member.fullName.trim();
-    }
-    if (member.status === 'PENDING') {
-      return member.email || 'Pending Invitee';
-    }
-    if (member.email) {
-      const localPart = member.email.split('@')[0];
-      return localPart
-        .replace(/[._-]+/g, ' ')
-        .replace(/\b\w/g, (ch) => ch.toUpperCase());
-    }
-    return 'Organization Member';
-  }
-
-  getMemberInitials(member: OrganizationMemberResponse): string {
-    const source = (member.fullName && member.fullName.trim()) || member.email || 'OM';
-    const clean = source.includes('@') ? source.split('@')[0] : source;
-    const parts = clean.trim().split(/[\s._-]+/).filter(Boolean);
-    if (parts.length === 0) return 'OM';
-    if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
-    return (parts[0][0] + parts[1][0]).toUpperCase();
-  }
-
-  getMemberRoleLabel(role?: string | null, isCreator?: boolean): string {
-    if (isCreator) {
-      return 'Administrator (Owner)';
-    }
-    const normalized = this.normalizeMemberRole(role);
-    const found = this.invitationRoles.find((r) => r.value === normalized);
-    return found ? found.label : normalized;
-  }
-
-  isCurrentUserMember(member: OrganizationMemberResponse): boolean {
-    if (member.userId && this.currentUserId && member.userId === this.currentUserId) {
-      return true;
-    }
-    if (member.email && this.currentUserEmail) {
-      return member.email.trim().toLowerCase() === this.currentUserEmail.trim().toLowerCase();
-    }
-    return false;
-  }
-
-  get filteredOrganizationMembers(): OrganizationMemberResponse[] {
-    const q = this.memberSearch.trim().toLowerCase();
-    if (!q) {
-      return this.organizationMembers;
-    }
-    return this.organizationMembers.filter((m) => {
-      const name = this.getMemberDisplayName(m).toLowerCase();
-      const email = (m.email || '').toLowerCase();
-      const role = this.getMemberRoleLabel(m.role, m.isCreator).toLowerCase();
-      const status = (m.status || '').toLowerCase();
-      return name.includes(q) || email.includes(q) || role.includes(q) || status.includes(q);
-    });
-  }
-
-  onMemberRoleChange(member: OrganizationMemberResponse, nextRole: string): void {
-    if (!this.canManageMembers || member.isCreator || !nextRole) {
-      return;
-    }
-    const previousRole = this.normalizeMemberRole(member.role);
-    if (nextRole === previousRole) {
-      return;
-    }
-
-    this.updatingMemberRoleIds[member.id] = true;
-    this.memberRoleSelections[member.id] = nextRole;
-
-    this.organizationService.updateOrganizationMemberRole(member.id, nextRole).subscribe({
-      next: (res: Config) => {
-        this.updatingMemberRoleIds[member.id] = false;
-        const updated = (res.success && 'data' in res && res.data)
-          ? (res.data as OrganizationMemberResponse)
-          : { ...member, role: nextRole };
-        this.organizationMembers = this.organizationMembers.map((m) =>
-          m.id === member.id ? updated : m
-        );
-        this.memberRoleSelections[member.id] = this.normalizeMemberRole(updated.role);
-        this.messageService.add({
-          severity: 'success',
-          summary: 'Role Updated',
-          detail: `${this.getMemberDisplayName(updated)} is now ${this.getMemberRoleLabel(updated.role, updated.isCreator)}.`,
-          life: 3000
-        });
-        this.cdr.markForCheck();
-      },
-      error: (err) => {
-        this.updatingMemberRoleIds[member.id] = false;
-        this.memberRoleSelections[member.id] = previousRole;
-        if (err?.status === 403) {
-          this.canManageMembers = false;
-        }
-        this.messageService.add({
-          severity: 'error',
-          summary: 'Role Update Failed',
-          detail: err?.error?.message || 'Could not update member role.',
-          life: 4000
-        });
-        this.cdr.markForCheck();
-      }
-    });
-  }
-
-  confirmRemoveOrganizationMember(member: OrganizationMemberResponse): void {
-    if (!this.canManageMembers || member.isCreator) {
-      return;
-    }
-    this.memberToRemove = member;
-    this.showRemoveMemberDrawer = true;
-    this.cdr.markForCheck();
-  }
-
-  closeRemoveMemberDrawer(): void {
-    if (this.isRemovingSelectedMember) {
-      return;
-    }
-    this.showRemoveMemberDrawer = false;
-    this.memberToRemove = null;
-    this.cdr.markForCheck();
-  }
-
-  executeRemoveOrganizationMember(): void {
-    if (!this.memberToRemove || this.isRemovingSelectedMember) {
-      return;
-    }
-    this.removeOrganizationMember(this.memberToRemove);
-  }
-
-  private removeOrganizationMember(member: OrganizationMemberResponse): void {
-    this.removingMemberIds[member.id] = true;
-    this.isRemovingSelectedMember = true;
-    const displayName = this.getMemberDisplayName(member);
-
-    this.organizationService.removeOrganizationMember(member.id).subscribe({
-      next: () => {
-        this.removingMemberIds[member.id] = false;
-        this.isRemovingSelectedMember = false;
-        this.showRemoveMemberDrawer = false;
-        this.memberToRemove = null;
-        this.organizationMembers = this.organizationMembers.filter((m) => m.id !== member.id);
-        delete this.memberRoleSelections[member.id];
-        if (member.status === 'PENDING') {
-          this.loadInvitations();
-        }
-        this.messageService.add({
-          severity: 'success',
-          summary: 'Member Removed',
-          detail: `${displayName} has been removed from the organization.`,
-          life: 3000
-        });
-        this.cdr.markForCheck();
-      },
-      error: (err) => {
-        this.removingMemberIds[member.id] = false;
-        this.isRemovingSelectedMember = false;
-        if (err?.status === 403) {
-          this.canManageMembers = false;
-        }
-        this.messageService.add({
-          severity: 'error',
-          summary: 'Removal Failed',
-          detail: err?.error?.message || 'Could not remove organization member.',
-          life: 4000
-        });
         this.cdr.markForCheck();
       }
     });

@@ -415,6 +415,17 @@
           </button>
         </div>
 
+        @if (canManageMembers) {
+          <button
+            type="button"
+            class="card-header-link"
+            (click)="navigateToManageMembers()"
+            title="Manage organization members and roles">
+            <i class="pi pi-sliders-h"></i>
+            <span>Manage Members</span>
+          </button>
+        }
+
         <button
           type="button"
           class="card-header-link invite-member-link"

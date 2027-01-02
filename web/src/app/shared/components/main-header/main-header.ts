@@ -5,7 +5,10 @@ import { TooltipModule } from 'primeng/tooltip';
 import { Router, RouterModule } from '@angular/router';
 import { Subscription } from 'rxjs';
 import { OrganizationService } from '../../services/organization-service';
+import { UserService } from '../../services/user-service';
 import { LocalStorageService } from '../../services/local-storage-service';
+import { isOrganizationMemberManagerRole } from '../../guards/organization-members-guard';
+import { PrincipalDetailsResponse } from '../../models/organization';
 import { NotificationBellComponent } from '../notification-bell/notification-bell';
 
 @Component({
@@ -17,6 +20,7 @@ import { NotificationBellComponent } from '../notification-bell/notification-bel
 })
 export class MainHeader implements OnInit, OnDestroy {
   private readonly organizationService = inject(OrganizationService);
+  private readonly userService = inject(UserService, { optional: true });
   private readonly localStorage = inject(LocalStorageService);
   private readonly router = inject(Router);
   private readonly cdr = inject(ChangeDetectorRef);
@@ -25,6 +29,7 @@ export class MainHeader implements OnInit, OnDestroy {
   isSettingsMenuOpen = false;
   isInvoiceSubMenuOpen = false;
   isOrgSubMenuOpen = false;
+  canManageMembers = false;
   currentOrgName = 'Loading...';
   orgInitial = 'M';
   orgLogoUrl: string | null = null;
@@ -59,6 +64,9 @@ export class MainHeader implements OnInit, OnDestroy {
         if (res && res.success && res.data) {
           const orgData = res.data;
           const name = orgData.names?.displayName || orgData.displayName || orgData.name;
+          if (orgData.organizationId) {
+            this.loadMemberManagementAccess(orgData.organizationId);
+          }
           if (name) {
             queueMicrotask(() => {
               this.currentOrgName = name;
@@ -78,6 +86,30 @@ export class MainHeader implements OnInit, OnDestroy {
           this.orgInitial = 'M';
           this.cdr.markForCheck();
         });
+      }
+    });
+  }
+
+  private loadMemberManagementAccess(organizationId: string): void {
+    if (!this.userService?.getAuthenticatedUserDetails) {
+      return;
+    }
+    this.userService.getAuthenticatedUserDetails().subscribe({
+      next: (res: any) => {
+        if (res?.success && res?.data) {
+          const details = res.data as PrincipalDetailsResponse;
+          const match = details.organizationAffiliation?.organizations?.find(
+            (org) => org.organizationId === organizationId
+          );
+          this.canManageMembers = isOrganizationMemberManagerRole(match?.role);
+        } else {
+          this.canManageMembers = false;
+        }
+        this.cdr.markForCheck();
+      },
+      error: () => {
+        this.canManageMembers = false;
+        this.cdr.markForCheck();
       }
     });
   }

@@ -481,40 +481,21 @@ describe('OrganizationSettings', () => {
     expect(navigateSpy).toHaveBeenCalledWith(['/create/organization', 'billing@merra.com']);
   });
 
-  it('should allow Administrator and Standard users to manage, change role, and remove organization members in Manage details', async () => {
+  it('should show Manage Members link for Administrator and Standard users and navigate to /main/organization/members', () => {
     expect(component.canManageMembers).toBeTrue();
-    expect(component.organizationMembers.length).toBe(2);
 
     const compiled = fixture.nativeElement as HTMLElement;
-    expect(compiled.textContent).toContain('Manage Organization Members');
-    expect(compiled.textContent).toContain('Alice Owner');
-    expect(compiled.textContent).toContain('Bob Sales');
+    expect(compiled.textContent).not.toContain('Manage Organization Members');
+    expect(compiled.querySelector('.manage-members-link')?.textContent).toContain('Manage Members');
 
-    // Creator role cannot be changed
-    const owner = component.organizationMembers[0];
-    component.onMemberRoleChange(owner, 'VIEWER');
-    expect(organizationServiceSpy.updateOrganizationMemberRole).not.toHaveBeenCalled();
+    const router = TestBed.inject(Router);
+    const navigateSpy = spyOn(router, 'navigate');
 
-    // Non-creator role can be updated
-    const bob = component.organizationMembers[1];
-    component.onMemberRoleChange(bob, 'PURCHASES');
-    expect(organizationServiceSpy.updateOrganizationMemberRole).toHaveBeenCalledWith('mem-2', 'PURCHASES');
-    expect(component.organizationMembers[1].role).toBe('PURCHASES');
-
-    // Confirm removal via right-side drawer removes the member
-    component.confirmRemoveOrganizationMember(bob);
-    expect(component.showRemoveMemberDrawer).toBeTrue();
-    expect(component.memberToRemove?.id).toBe('mem-2');
-
-    component.executeRemoveOrganizationMember();
-
-    expect(organizationServiceSpy.removeOrganizationMember).toHaveBeenCalledWith('mem-2');
-    expect(component.showRemoveMemberDrawer).toBeFalse();
-    expect(component.memberToRemove).toBeNull();
-    expect(component.organizationMembers.length).toBe(1);
+    component.navigateToMembers();
+    expect(navigateSpy).toHaveBeenCalledWith(['/main/organization/members']);
   });
 
-  it('should hide member management for non-Administrator and non-Standard roles', () => {
+  it('should hide Manage Members link for non-Administrator and non-Standard roles', () => {
     userServiceSpy.getAuthenticatedUserDetails.and.returnValue(of({
       message: 'Success',
       success: true,
@@ -541,6 +522,6 @@ describe('OrganizationSettings', () => {
 
     expect(component.canManageMembers).toBeFalse();
     const compiled = fixture.nativeElement as HTMLElement;
-    expect(compiled.textContent).not.toContain('Manage Organization Members');
+    expect(compiled.querySelector('.manage-members-link')).toBeNull();
   });
 });

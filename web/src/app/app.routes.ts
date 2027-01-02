@@ -22,6 +22,7 @@ import { EnteringWorkspace } from './views/entering-workspace/entering-workspace
 import { LandingPage } from './views/landing-page/landing-page';
 import { aUTHGUARDGuard } from './shared/guards/auth-guard-guard';
 import { organizationMemberGuard } from './shared/guards/organization-member-guard';
+import { organizationMembersGuard } from './shared/guards/organization-members-guard';
 import { MainContact } from './views/main/main-contact/main-contact';
 import { OfflinePage } from './views/offline-page/offline-page';
 import { offlineGuard } from './shared/guards/offline-guard';
@@ -75,6 +76,12 @@ export const routes: Routes = [
         path: 'organization/settings',
         loadComponent: () => import('./views/main/main-organization/organization-settings/organization-settings').then(m => m.OrganizationSettings),
         title: 'MERRA - Organization Settings'
+      },
+      {
+        path: 'organization/members',
+        canActivate: [organizationMembersGuard],
+        loadComponent: () => import('./views/main/main-organization/organization-members/organization-members').then(m => m.OrganizationMembers),
+        title: 'MERRA - Manage Organization Members'
       },
       {
         path: 'invoice',

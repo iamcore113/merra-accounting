@@ -12,8 +12,10 @@ import { MessageService } from 'primeng/api';
 import { OrganizationService } from '../../../../shared/services/organization-service';
 import { NetworkKeyService } from '../../../../shared/services/network-key-service';
 import { InvitationService } from '../../../../shared/services/invitation-service';
+import { UserService } from '../../../../shared/services/user-service';
 import { UtilityService } from '../../../../shared/services/utility-service';
 import { LocalStorageService } from '../../../../shared/services/local-storage-service';
+import { isOrganizationMemberManagerRole } from '../../../../shared/guards/organization-members-guard';
 import { InvitationAccountSetupModal } from '../../../../shared/components/invitation-account-setup-modal/invitation-account-setup-modal';
 import {
   CurrentOrganizationResponse,
@@ -21,7 +23,8 @@ import {
   OrganizationTypesMetaData,
   CurrentOrganizationResponseContactAddress,
   CurrentOrganizationResponseExternalLink,
-  OrganizationMemberResponse
+  OrganizationMemberResponse,
+  PrincipalDetailsResponse
 } from '../../../../shared/models/organization';
 import { InvitationResponse, ORGANIZATION_INVITATION_ROLES } from '../../../../shared/models/invitation';
 import { Config } from '../../../../shared/models/api_response';
@@ -55,6 +58,7 @@ export class OrganizationProfile implements OnInit, OnDestroy {
   public organizationService = inject(OrganizationService);
   private readonly networkKeyService = inject(NetworkKeyService);
   private readonly invitationService = inject(InvitationService);
+  private readonly userService = inject(UserService, { optional: true });
   private readonly utilityService = inject(UtilityService);
   private readonly localStorage = inject(LocalStorageService);
   private readonly router = inject(Router);
@@ -74,6 +78,7 @@ export class OrganizationProfile implements OnInit, OnDestroy {
 
   networkKeysCount = 0;
   invitationsCount = 0;
+  canManageMembers = false;
   organizationMembers: OrganizationMemberResponse[] = [];
   memberAvatarUrls: Record<string, string> = {};
   pendingInvitationsList: InvitationResponse[] = [];
@@ -182,6 +187,7 @@ export class OrganizationProfile implements OnInit, OnDestroy {
           this.currentOrganization = response.data as CurrentOrganizationResponse;
           this.addresses = [...(this.currentOrganization.address?.addresses || [])];
           this.externalLinks = this.mapExternalLinks(this.currentOrganization.externalLinks || []);
+          this.loadMemberManagementAccess(this.currentOrganization.organizationId);
         }
         this.isLoadingOrganization = false;
         this.cdr.markForCheck();
@@ -937,11 +943,39 @@ export class OrganizationProfile implements OnInit, OnDestroy {
     return found ? found.name : countryCode;
   }
 
+  private loadMemberManagementAccess(organizationId: string): void {
+    if (!this.userService?.getAuthenticatedUserDetails) {
+      return;
+    }
+    this.userService.getAuthenticatedUserDetails().subscribe({
+      next: (res: Config) => {
+        if (res.success && 'data' in res && res.data) {
+          const details = res.data as PrincipalDetailsResponse;
+          const match = details.organizationAffiliation?.organizations?.find(
+            (org) => org.organizationId === organizationId
+          );
+          this.canManageMembers = isOrganizationMemberManagerRole(match?.role);
+        } else {
+          this.canManageMembers = false;
+        }
+        this.cdr.markForCheck();
+      },
+      error: () => {
+        this.canManageMembers = false;
+        this.cdr.markForCheck();
+      }
+    });
+  }
+
   navigateToSettings(category?: string): void {
     if (category) {
       this.router.navigate(['/main/organization/settings'], { queryParams: { category } });
     } else {
       this.router.navigate(['/main/organization/settings']);
     }
+  }
+
+  navigateToManageMembers(): void {
+    this.router.navigate(['/main/organization/members']);
   }
 }

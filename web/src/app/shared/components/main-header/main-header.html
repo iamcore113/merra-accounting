@@ -157,6 +157,18 @@
                       </div>
                     </a>
 
+                    @if (canManageMembers) {
+                      <a routerLink="organization/members" class="menu-item menu-subitem" (click)="closeMenu()">
+                        <span class="item-icon-wrapper">
+                          <i class="pi pi-users"></i>
+                        </span>
+                        <div class="item-text">
+                          <span class="item-title">Manage Organization Members</span>
+                          <span class="item-desc">Roles &amp; member access</span>
+                        </div>
+                      </a>
+                    }
+
                     <a routerLink="/select-organization" class="menu-item menu-subitem" (click)="closeMenu()">
                       <span class="item-icon-wrapper">
                         <i class="pi pi-sync"></i>
