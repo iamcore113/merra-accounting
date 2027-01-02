@@ -137,6 +137,11 @@ export const routes: Routes = [
         title: 'MERRA - Chart of Accounts'
       },
       {
+        path: 'accounts/settings',
+        loadComponent: () => import('./views/main/main-accounts/account-settings/account-settings').then(m => m.AccountSettings),
+        title: 'MERRA - Chart of Accounts Settings'
+      },
+      {
         path: 'journals',
         loadComponent: () => import('./views/main/main-journals/main-journals').then(m => m.MainJournals),
         title: 'MERRA - Accounting Journals'

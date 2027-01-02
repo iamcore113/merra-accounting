@@ -12,6 +12,31 @@
   margin-bottom: 1.25rem;
 }
 
+.settings-icon-btn {
+  width: 34px;
+  height: 34px;
+  border: none;
+  background: transparent;
+  color: #475569;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border-radius: 50%;
+  flex-shrink: 0;
+  transition: color 0.2s ease;
+
+  i {
+    font-size: 1.05rem;
+    line-height: 1;
+  }
+
+  &:hover {
+    color: #689D4B;
+  }
+}
+
 .page-title {
   font-size: 1.5rem;
   font-weight: 700;
@@ -25,12 +50,22 @@
   margin: 0;
 }
 
+.category-nav-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  margin-bottom: 1.25rem;
+  border-bottom: 1px solid #e2e8f0;
+}
+
 .category-nav-tabs {
   display: flex;
   gap: 0.5rem;
-  margin-bottom: 1.25rem;
-  border-bottom: 1px solid #e2e8f0;
   overflow-x: auto;
+  overflow-y: hidden;
+  flex: 1;
+  min-width: 0;
 }
 
 .category-tab-btn {
@@ -336,4 +371,77 @@
   display: flex;
   justify-content: flex-end;
   gap: 0.5rem;
+}
+
+/* Archive confirmation drawer styles */
+.archive-confirm-body {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.85rem;
+  padding: 0.25rem 0;
+
+  .archive-warn-icon {
+    font-size: 1.5rem;
+    color: #d97706;
+    margin-top: 0.1rem;
+  }
+
+  .archive-confirm-text {
+    .confirm-main {
+      margin: 0 0 0.4rem;
+      font-size: 0.875rem;
+      color: #0f172a;
+      line-height: 1.4;
+    }
+
+    .confirm-sub {
+      margin: 0;
+      font-size: 0.8125rem;
+      color: #64748b;
+      line-height: 1.45;
+    }
+  }
+}
+
+.archive-account-summary {
+  margin-top: 1.25rem;
+  padding: 0.85rem 1rem;
+  background-color: #f8fafc;
+  border: 1px solid #e2e8f0;
+  border-radius: 6px;
+  display: flex;
+  flex-direction: column;
+  gap: 0.55rem;
+
+  .summary-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    font-size: 0.8125rem;
+
+    .summary-label {
+      color: #64748b;
+    }
+
+    .summary-value {
+      font-weight: 600;
+      color: #0f172a;
+      display: inline-flex;
+      align-items: center;
+      gap: 0.4rem;
+      text-align: right;
+    }
+
+    .summary-code {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-size: 0.75rem;
+      font-weight: 700;
+      padding: 0.1rem 0.4rem;
+      border-radius: 4px;
+      background-color: #f1f5f9;
+      color: #0f172a;
+      border: 1px solid #cbd5e1;
+    }
+  }
 }

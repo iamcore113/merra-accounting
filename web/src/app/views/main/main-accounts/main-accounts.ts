@@ -1,5 +1,6 @@
 import { Component, OnInit, ChangeDetectorRef, inject } from '@angular/core';
 import { CommonModule } from '@angular/common';
+import { RouterModule } from '@angular/router';
 import { FormBuilder, FormGroup, FormsModule, ReactiveFormsModule, Validators } from '@angular/forms';
 import { TableModule } from 'primeng/table';
 import { ButtonModule } from 'primeng/button';
@@ -29,6 +30,7 @@ export type AccountStatusFilter = 'ALL' | 'ACTIVE' | 'ARCHIVED';
   standalone: true,
   imports: [
     CommonModule,
+    RouterModule,
     FormsModule,
     ReactiveFormsModule,
     TableModule,
@@ -58,6 +60,11 @@ export class MainAccounts implements OnInit {
   selectedStatus: AccountStatusFilter = 'ACTIVE';
   searchQuery = '';
 
+  // Pagination state
+  pageSize = 10;
+  first = 0;
+  readonly rowsPerPageOptions = [10, 25, 50];
+
   // Dialog state
   showAccountDialog = false;
   isEditing = false;
@@ -67,6 +74,11 @@ export class MainAccounts implements OnInit {
   codeExistsError: string | null = null;
   isCheckingCode = false;
   accountForm!: FormGroup;
+
+  // Archive confirmation drawer state
+  showArchiveDrawer = false;
+  accountToArchive: AccountItem | null = null;
+  isUpdatingStatus = false;
 
   categories: AccountCategoryOption[] = [
     { id: 'asset', name: 'ASSET', entryType: 'DEBIT' },
@@ -253,10 +265,21 @@ export class MainAccounts implements OnInit {
 
   setCategory(cat: AccountCategoryFilter): void {
     this.selectedCategory = cat;
+    this.first = 0;
   }
 
   setStatusFilter(status: AccountStatusFilter): void {
     this.selectedStatus = status;
+    this.first = 0;
+  }
+
+  onSearchChange(): void {
+    this.first = 0;
+  }
+
+  onPageChange(event: { first: number; rows: number }): void {
+    this.first = event.first;
+    this.pageSize = event.rows;
   }
 
   openCreateDialog(): void {
@@ -391,12 +414,41 @@ export class MainAccounts implements OnInit {
     });
   }
 
-  toggleArchiveStatus(account: AccountItem): void {
+  onArchiveActionClick(account: AccountItem): void {
+    if (account.status === 'ARCHIVED') {
+      this.toggleArchiveStatus(account);
+      return;
+    }
+    this.accountToArchive = account;
+    this.showArchiveDrawer = true;
+  }
+
+  closeArchiveDrawer(): void {
+    if (this.isUpdatingStatus) return;
+    this.showArchiveDrawer = false;
+    this.accountToArchive = null;
+  }
+
+  confirmArchiveAccount(): void {
+    if (!this.accountToArchive || this.isUpdatingStatus) return;
+    this.toggleArchiveStatus(this.accountToArchive, true);
+  }
+
+  toggleArchiveStatus(account: AccountItem, fromDrawer = false): void {
     const newStatus = account.status === 'ARCHIVED' ? 'ACTIVE' : 'ARCHIVED';
+    this.isUpdatingStatus = true;
     this.accountService.updateAccountStatus(account.accountID, newStatus).subscribe({
       next: (res) => {
+        this.isUpdatingStatus = false;
         if (res.success && res.data) {
           account.status = res.data.status || newStatus;
+          if (this.first >= this.filteredAccounts.length && this.first > 0) {
+            this.first = Math.max(0, this.first - this.pageSize);
+          }
+          if (fromDrawer) {
+            this.showArchiveDrawer = false;
+            this.accountToArchive = null;
+          }
           this.messageService.add({
             severity: 'success',
             summary: newStatus === 'ARCHIVED' ? 'Account Archived' : 'Account Restored',
@@ -407,6 +459,7 @@ export class MainAccounts implements OnInit {
         }
       },
       error: (err) => {
+        this.isUpdatingStatus = false;
         const msg = err.error?.message || err.message || 'Failed to update account status.';
         this.messageService.add({
           severity: 'error',
@@ -414,6 +467,7 @@ export class MainAccounts implements OnInit {
           detail: msg,
           life: 4000,
         });
+        this.cdr.markForCheck();
       },
     });
   }

@@ -5,34 +5,33 @@
 
   .bell-trigger-btn {
     position: relative;
-    width: 34px;
-    height: 34px;
-    border-radius: 4px;
-    border: 1px solid #e2e8f0;
-    background: #ffffff;
+    width: 32px;
+    height: 32px;
+    border-radius: 50%;
+    border: none;
+    background: transparent;
     color: #475569;
     cursor: pointer;
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    transition: all 0.18s ease;
+    padding: 0;
+    transition: color 0.18s ease, background-color 0.18s ease;
 
     &:hover {
-      background-color: #f4f8f1;
-      border-color: #689D4B;
+      background-color: transparent;
       color: #689D4B;
     }
 
     &.active {
-      background-color: #689D4B;
-      border-color: #689D4B;
-      color: #ffffff;
+      background-color: transparent;
+      color: #689D4B;
     }
 
     .unread-badge {
       position: absolute;
-      top: -6px;
-      right: -6px;
+      top: -2px;
+      right: -2px;
       min-width: 18px;
       height: 18px;
       padding: 0 4px;

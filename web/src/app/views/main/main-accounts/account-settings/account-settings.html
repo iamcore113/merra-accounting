@@ -1,0 +1,148 @@
+<section class="account-settings-page">
+  <header class="settings-top-bar">
+    <div class="top-nav-left">
+      <button type="button" class="back-accounts-btn" (click)="backToAccounts()">
+        <i class="pi pi-arrow-left"></i>
+        <span>Chart of Accounts</span>
+      </button>
+
+      <div class="settings-title-group">
+        <h1 class="settings-title">Chart of Accounts Settings</h1>
+        <p class="settings-subtitle">
+          Manage ledger account settings and view or restore archived accounts
+        </p>
+      </div>
+    </div>
+  </header>
+
+  <div class="settings-card">
+    <div class="settings-card-header">
+      <div class="card-header-left">
+        <i class="pi pi-inbox section-icon"></i>
+        <div>
+          <div class="section-title-row">
+            <h2 class="section-title">Archived Accounts</h2>
+            <span class="count-pill">{{ archivedAccounts.length }}</span>
+          </div>
+          <p class="section-desc">
+            Archived accounts are hidden from new invoices and line item selections, while preserving historical records. Restore an account anytime to make it active again.
+          </p>
+        </div>
+      </div>
+
+      <p-iconfield iconPosition="left" class="search-box">
+        <p-inputicon styleClass="pi pi-search" />
+        <input
+          pInputText
+          [pSize]="'small'"
+          type="text"
+          [(ngModel)]="searchQuery"
+          (ngModelChange)="onSearchChange()"
+          placeholder="Search archived accounts..."
+          class="search-input" />
+      </p-iconfield>
+    </div>
+
+    <div class="settings-card-body">
+      <p-table
+        [value]="tableData"
+        dataKey="accountID"
+        [paginator]="!isLoading && filteredArchivedAccounts.length > 0"
+        [rows]="pageSize"
+        [first]="first"
+        [rowsPerPageOptions]="rowsPerPageOptions"
+        paginatorDropdownAppendTo="body"
+        [showCurrentPageReport]="true"
+        currentPageReportTemplate="Showing {first} to {last} of {totalRecords} archived accounts"
+        (onPage)="onPageChange($event)"
+        [size]="'small'"
+        styleClass="p-datatable-sm archived-accounts-table"
+        responsiveLayout="scroll">
+        <ng-template #header>
+          <tr>
+            <th style="width: 6.5rem">Code</th>
+            <th>Account Name &amp; Description</th>
+            <th style="width: 8.5rem">Category</th>
+            <th style="width: 10rem">Account Type</th>
+            <th class="text-center" style="width: 8rem">Normal Balance</th>
+            <th class="text-center" style="width: 7.5rem">Actions</th>
+          </tr>
+        </ng-template>
+
+        <ng-template #body let-acc>
+          @if (isLoading) {
+            <tr>
+              <td><p-skeleton width="3.5rem" height="1.25rem" borderRadius="4px"></p-skeleton></td>
+              <td>
+                <p-skeleton width="10rem" height="1rem" borderRadius="3px"></p-skeleton>
+                <div class="mt-1">
+                  <p-skeleton width="14rem" height="0.75rem" borderRadius="3px"></p-skeleton>
+                </div>
+              </td>
+              <td><p-skeleton width="5rem" height="1.25rem" borderRadius="4px"></p-skeleton></td>
+              <td><p-skeleton width="7rem" height="1rem" borderRadius="3px"></p-skeleton></td>
+              <td class="text-center"><p-skeleton width="4.5rem" height="1.25rem" borderRadius="4px"></p-skeleton></td>
+              <td class="text-center"><p-skeleton width="4.5rem" height="1.5rem" borderRadius="4px"></p-skeleton></td>
+            </tr>
+          } @else {
+            <tr>
+              <td>
+                <span class="account-code-pill">{{ acc.code }}</span>
+              </td>
+              <td>
+                <div class="account-name-cell">
+                  <span class="account-name-text">{{ acc.accountName }}</span>
+                  @if (acc.description) {
+                    <span class="account-desc-text">{{ acc.description }}</span>
+                  }
+                </div>
+              </td>
+              <td>
+                <p-tag
+                  [value]="acc.category || 'GENERAL'"
+                  [severity]="getCategorySeverity(acc.category)"
+                  [rounded]="false">
+                </p-tag>
+              </td>
+              <td class="text-secondary font-medium">{{ acc.accountType }}</td>
+              <td class="text-center">
+                <span
+                  class="entry-type-badge"
+                  [class.debit-badge]="acc.entryType === 'DEBIT'"
+                  [class.credit-badge]="acc.entryType === 'CREDIT'">
+                  {{ acc.entryType || 'DEBIT' }}
+                </span>
+              </td>
+              <td class="text-center">
+                <p-button
+                  label="Restore"
+                  icon="pi pi-refresh"
+                  severity="info"
+                  [text]="true"
+                  [size]="'small'"
+                  [loading]="isRestoring(acc.accountID)"
+                  pTooltip="Restore Account to Active"
+                  (onClick)="restoreAccount(acc)">
+                </p-button>
+              </td>
+            </tr>
+          }
+        </ng-template>
+
+        <ng-template #emptymessage>
+          <tr>
+            <td colspan="6" class="empty-state-cell">
+              <div class="empty-state">
+                <i class="pi pi-inbox empty-icon"></i>
+                <p class="empty-title">No archived accounts</p>
+                <p class="empty-desc">
+                  {{ searchQuery ? 'No archived accounts match your search filter.' : 'Accounts you archive from the Chart of Accounts will appear here.' }}
+                </p>
+              </div>
+            </td>
+          </tr>
+        </ng-template>
+      </p-table>
+    </div>
+  </div>
+</section>

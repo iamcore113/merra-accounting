@@ -892,30 +892,36 @@
     </ng-template>
   </p-dialog>
 
-  <!-- Quick Status Transition Dialog -->
-  <p-dialog
+  <!-- Quick Status Transition Right Side Panel -->
+  <p-drawer
     header="Change Invoice Status"
     [(visible)]="showStatusDialog"
+    position="right"
     [modal]="true"
-    [style]="{ width: '380px' }"
-    [draggable]="false"
-    [resizable]="false">
-    <div class="status-dialog-body py-2">
-      <label class="form-label mb-2 block">Select New Status</label>
-      <p-select
-        [options]="allowedNextStatusOptions"
-        [(ngModel)]="selectedNewStatus"
-        optionLabel="label"
-        optionValue="value"
-        [size]="'small'"
-        styleClass="w-full">
-      </p-select>
+    [closable]="!isUpdatingStatus"
+    [dismissible]="!isUpdatingStatus"
+    [style]="{ width: '400px', maxWidth: '95vw' }"
+    styleClass="status-transition-drawer">
+    <div class="status-drawer-body">
+      <div class="status-field-group">
+        <label class="status-field-label" for="invoiceStatusSelect">Select New Status</label>
+        <p-select
+          inputId="invoiceStatusSelect"
+          [options]="allowedNextStatusOptions"
+          [(ngModel)]="selectedNewStatus"
+          optionLabel="label"
+          optionValue="value"
+          [size]="'small'"
+          styleClass="w-full">
+        </p-select>
+      </div>
     </div>
     <ng-template #footer>
-      <div class="flex justify-end gap-2">
+      <div class="status-drawer-footer">
         <p-button
           label="Cancel"
-          [text]="true"
+          severity="secondary"
+          [outlined]="true"
           [size]="'small'"
           [disabled]="isUpdatingStatus"
           (onClick)="showStatusDialog = false">
@@ -929,5 +935,5 @@
         </p-button>
       </div>
     </ng-template>
-  </p-dialog>
+  </p-drawer>
 </div>

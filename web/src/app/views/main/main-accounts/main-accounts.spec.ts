@@ -1,4 +1,5 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { provideRouter } from '@angular/router';
 import { of } from 'rxjs';
 import { MessageService } from 'primeng/api';
 import { MainAccounts } from './main-accounts';
@@ -68,6 +69,7 @@ describe('MainAccounts', () => {
     await TestBed.configureTestingModule({
       imports: [MainAccounts],
       providers: [
+        provideRouter([]),
         { provide: AccountService, useValue: accountServiceSpy },
         MessageService,
       ],
@@ -94,5 +96,48 @@ describe('MainAccounts', () => {
     component.searchQuery = 'Receivable';
     expect(component.filteredAccounts.length).toBe(1);
     expect(component.filteredAccounts[0].code).toBe('100');
+  });
+
+  it('should default pagination to 10 rows and reset to first page on filter changes', () => {
+    expect(component.pageSize).toBe(10);
+    expect(component.first).toBe(0);
+
+    component.onPageChange({ first: 10, rows: 25 });
+    expect(component.first).toBe(10);
+    expect(component.pageSize).toBe(25);
+
+    component.setCategory('ASSET');
+    expect(component.first).toBe(0);
+
+    component.onPageChange({ first: 10, rows: 10 });
+    component.setStatusFilter('ARCHIVED');
+    expect(component.first).toBe(0);
+
+    component.onPageChange({ first: 10, rows: 10 });
+    component.onSearchChange();
+    expect(component.first).toBe(0);
+  });
+
+  it('should open archive confirmation drawer for active accounts and archive on confirm', () => {
+    const activeAccount = component.accounts[0];
+    accountServiceSpy.updateAccountStatus.and.returnValue(
+      of({
+        success: true,
+        message: 'OK',
+        response: 'OK',
+        data: { ...activeAccount, status: 'ARCHIVED' },
+      } as any)
+    );
+
+    component.onArchiveActionClick(activeAccount);
+    expect(component.showArchiveDrawer).toBeTrue();
+    expect(component.accountToArchive).toBe(activeAccount);
+    expect(accountServiceSpy.updateAccountStatus).not.toHaveBeenCalled();
+
+    component.confirmArchiveAccount();
+    expect(accountServiceSpy.updateAccountStatus).toHaveBeenCalledWith('acc-1', 'ARCHIVED');
+    expect(component.showArchiveDrawer).toBeFalse();
+    expect(component.accountToArchive).toBeNull();
+    expect(activeAccount.status).toBe('ARCHIVED');
   });
 });

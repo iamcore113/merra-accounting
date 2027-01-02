@@ -16,8 +16,9 @@
     </div>
   </div>
 
-  <!-- Category Navigation Tabs -->
-  <div class="category-nav-tabs">
+  <!-- Category Navigation Tabs & Settings Action -->
+  <div class="category-nav-bar">
+    <div class="category-nav-tabs">
     <button
       type="button"
       class="category-tab-btn"
@@ -72,6 +73,17 @@
       <span>Expenses</span>
       <span class="count-badge expense-badge">{{ getCountByCategory('EXPENSE') }}</span>
     </button>
+    </div>
+
+    <button
+      type="button"
+      class="settings-icon-btn"
+      pTooltip="Chart of Accounts Settings"
+      tooltipPosition="left"
+      aria-label="Chart of Accounts Settings"
+      routerLink="/main/accounts/settings">
+      <i class="pi pi-cog"></i>
+    </button>
   </div>
 
   <div class="accounts-card">
@@ -108,6 +120,7 @@
           [pSize]="'small'"
           type="text"
           [(ngModel)]="searchQuery"
+          (ngModelChange)="onSearchChange()"
           placeholder="Search by code, account name, or type..."
           class="search-input" />
       </p-iconfield>
@@ -117,6 +130,14 @@
     <p-table
       [value]="tableData"
       dataKey="accountID"
+      [paginator]="!isLoading"
+      [rows]="pageSize"
+      [first]="first"
+      [rowsPerPageOptions]="rowsPerPageOptions"
+      paginatorDropdownAppendTo="body"
+      [showCurrentPageReport]="true"
+      currentPageReportTemplate="Showing {first} to {last} of {totalRecords} accounts"
+      (onPage)="onPageChange($event)"
       [size]="'small'"
       styleClass="p-datatable-sm accounts-table"
       responsiveLayout="scroll">
@@ -218,7 +239,7 @@
                   [severity]="acc.status === 'ARCHIVED' ? 'info' : 'secondary'"
                   [size]="'small'"
                   [pTooltip]="acc.status === 'ARCHIVED' ? 'Restore Account' : 'Archive Account'"
-                  (onClick)="toggleArchiveStatus(acc)">
+                  (onClick)="onArchiveActionClick(acc)">
                 </p-button>
               </div>
             </td>
@@ -396,6 +417,75 @@
           [loading]="isSaving"
           [disabled]="!!codeExistsError || isCheckingCode"
           (onClick)="saveAccount()">
+        </p-button>
+      </div>
+    </ng-template>
+  </p-drawer>
+
+  <!-- Archive Account Confirmation Right Sidebar Panel -->
+  <p-drawer
+    header="Archive Ledger Account"
+    [(visible)]="showArchiveDrawer"
+    position="right"
+    [modal]="true"
+    [closable]="!isUpdatingStatus"
+    [dismissible]="!isUpdatingStatus"
+    [style]="{ width: '420px', maxWidth: '95vw' }"
+    (onHide)="closeArchiveDrawer()">
+    <div class="archive-confirm-body">
+      <i class="pi pi-exclamation-triangle archive-warn-icon"></i>
+      <div class="archive-confirm-text">
+        <p class="confirm-main">
+          Are you sure you want to archive
+          <strong>{{ accountToArchive?.code }} — {{ accountToArchive?.accountName }}</strong>?
+        </p>
+        <p class="confirm-sub">
+          This account will no longer appear in account selections for new invoices or line items. Existing transactions will remain intact, and you can restore it anytime from the Archived tab.
+        </p>
+      </div>
+    </div>
+
+    @if (accountToArchive) {
+      <div class="archive-account-summary">
+        <div class="summary-row">
+          <span class="summary-label">Account</span>
+          <span class="summary-value">
+            <span class="summary-code">{{ accountToArchive.code }}</span>
+            {{ accountToArchive.accountName }}
+          </span>
+        </div>
+        <div class="summary-row">
+          <span class="summary-label">Category</span>
+          <span class="summary-value">{{ accountToArchive.category || 'GENERAL' }}</span>
+        </div>
+        <div class="summary-row">
+          <span class="summary-label">Account Type</span>
+          <span class="summary-value">{{ accountToArchive.accountType }}</span>
+        </div>
+        <div class="summary-row">
+          <span class="summary-label">Normal Balance</span>
+          <span class="summary-value">{{ accountToArchive.entryType || 'DEBIT' }}</span>
+        </div>
+      </div>
+    }
+
+    <ng-template #footer>
+      <div class="dialog-footer-actions">
+        <p-button
+          label="Cancel"
+          severity="secondary"
+          [text]="true"
+          [size]="'small'"
+          [disabled]="isUpdatingStatus"
+          (onClick)="closeArchiveDrawer()">
+        </p-button>
+        <p-button
+          label="Archive Account"
+          severity="warn"
+          icon="pi pi-inbox"
+          [size]="'small'"
+          [loading]="isUpdatingStatus"
+          (onClick)="confirmArchiveAccount()">
         </p-button>
       </div>
     </ng-template>

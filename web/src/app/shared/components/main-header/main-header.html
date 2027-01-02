@@ -4,9 +4,24 @@
       (click)="onHamburgerClick()">
       <i class="pi pi-bars"></i>
     </button>
-    <div class="logo">
-      <a routerLink="/main" class="logo-link">
-        <img src="merra-logo.svg" alt="Merra" class="header-logo" />
+    <div class="brand-org-group">
+      <div class="logo">
+        <a routerLink="/main" class="logo-link">
+          <img src="merra-logo.svg" alt="Merra" class="header-logo" />
+        </a>
+      </div>
+      <span class="header-divider" aria-hidden="true"></span>
+      <a class="org-identity" title="Organization" routerLink="/main/organization">
+        @if (orgLogoUrl) {
+          <img
+            [src]="orgLogoUrl"
+            [alt]="currentOrgName"
+            class="org-avatar-img"
+            (error)="onOrgLogoError()" />
+        } @else {
+          <span class="org-avatar">{{ orgInitial }}</span>
+        }
+        <span class="org-name">{{ currentOrgName }}</span>
       </a>
     </div>
     <nav class="main-nav">
@@ -159,10 +174,49 @@
         }
       </div>
 
-      <a class="org-identity" title="Organization" routerLink="organization">
-        <span class="org-avatar">{{ orgInitial }}</span>
-        <span class="org-name">{{ currentOrgName }}</span>
-      </a>
+      <div class="action-menu">
+        <button
+          class="settings-button"
+          [class.active]="isSettingsMenuOpen"
+          type="button"
+          pTooltip="Settings"
+          tooltipPosition="bottom"
+          aria-label="Settings menu"
+          [attr.aria-expanded]="isSettingsMenuOpen"
+          (click)="toggleSettingsMenu()">
+          <i class="pi pi-cog settings-icon" [class.rotated]="isSettingsMenuOpen"></i>
+        </button>
+
+        @if (isSettingsMenuOpen) {
+          <div class="dropdown-menu">
+            <div class="dropdown-header">
+              <span class="header-title">Settings</span>
+            </div>
+
+            <div class="menu-section">
+              <a routerLink="/main/accounts" class="menu-item" (click)="closeSettingsMenu()">
+                <span class="item-icon-wrapper">
+                  <i class="pi pi-list"></i>
+                </span>
+                <div class="item-text">
+                  <span class="item-title">Chart of Accounts</span>
+                  <span class="item-desc">Manage ledger accounts</span>
+                </div>
+              </a>
+
+              <a routerLink="/main/journals" class="menu-item" (click)="closeSettingsMenu()">
+                <span class="item-icon-wrapper">
+                  <i class="pi pi-book"></i>
+                </span>
+                <div class="item-text">
+                  <span class="item-title">Journals</span>
+                  <span class="item-desc">View accounting journal entries</span>
+                </div>
+              </a>
+            </div>
+          </div>
+        }
+      </div>
     </div>
   </div>
 </header>

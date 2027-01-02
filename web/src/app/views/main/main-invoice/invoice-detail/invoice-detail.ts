@@ -12,6 +12,7 @@ import { DatePickerModule } from 'primeng/datepicker';
 import { InputTextModule } from 'primeng/inputtext';
 import { TextareaModule } from 'primeng/textarea';
 import { DialogModule } from 'primeng/dialog';
+import { DrawerModule } from 'primeng/drawer';
 import { MessageService } from 'primeng/api';
 
 import { InvoiceService } from '../../../../shared/services/invoice-service';
@@ -88,6 +89,7 @@ export interface ContactOption {
     InputTextModule,
     TextareaModule,
     DialogModule,
+    DrawerModule,
   ],
   templateUrl: './invoice-detail.html',
   styleUrl: './invoice-detail.scss',

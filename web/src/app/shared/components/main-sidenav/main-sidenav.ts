@@ -64,8 +64,6 @@ export class MainSidenav implements OnInit {
       ],
     },
     { label: 'Contacts', route: '/main/contacts', icon: 'pi pi-users', exact: false },
-    { label: 'Chart of Accounts', route: '/main/accounts', icon: 'pi pi-list', exact: false },
-    { label: 'Journals', route: '/main/journals', icon: 'pi pi-book', exact: false },
     { label: 'Organization', route: '/main/organization', icon: 'pi pi-building', exact: false },
     { label: 'Profile', route: '/main/profile', icon: 'pi pi-user', exact: false },
   ];

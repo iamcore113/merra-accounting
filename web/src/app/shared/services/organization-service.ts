@@ -11,7 +11,7 @@ import {
   ORGANIZATION_AFFILIATIONS_URL,
   ORGANIZATION_PROFILE_IMAGE,
 } from '../api/organization';
-import { Observable } from 'rxjs';
+import { Observable, Subject, tap } from 'rxjs';
 import { Config } from '../models/api_response';
 import { CreateOrganizationRequest, CurrentOrganizationResponse, PaymentTerms } from '../models/organization';
 import { HttpContext } from '@angular/common/http';
@@ -24,6 +24,8 @@ import { COUNTRIES_URL } from '../api/utilities';
 export class OrganizationService {
   private http = inject(HttpClient);
   private createOrganizationUrl = CREATE_ORGANIZATION;
+  private readonly profileImageUpdatedSubject = new Subject<void>();
+  readonly profileImageUpdated$ = this.profileImageUpdatedSubject.asObservable();
 
   createOrganization(req: CreateOrganizationRequest): Observable<Config> {
     return this.http.post<Config>(this.createOrganizationUrl, req, {
@@ -79,7 +81,9 @@ export class OrganizationService {
     formData.append('file', file);
     return this.http.post<Config>(ORGANIZATION_PROFILE_IMAGE, formData, {
       context: new HttpContext().set(IS_AUTHENTICATED, true)
-    });
+    }).pipe(
+      tap(() => this.profileImageUpdatedSubject.next())
+    );
   }
 
   getProfileImage(): Observable<Blob> {
@@ -92,7 +96,9 @@ export class OrganizationService {
   deleteProfileImage(): Observable<Config> {
     return this.http.delete<Config>(ORGANIZATION_PROFILE_IMAGE, {
       context: new HttpContext().set(IS_AUTHENTICATED, true)
-    });
+    }).pipe(
+      tap(() => this.profileImageUpdatedSubject.next())
+    );
   }
 
   getAffiliatedOrganizationProfileImage(organizationId: string): Observable<Blob> {

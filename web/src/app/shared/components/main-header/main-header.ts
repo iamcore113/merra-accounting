@@ -1,8 +1,9 @@
-import { Component, ElementRef, EventEmitter, HostListener, Output, OnInit, ChangeDetectorRef, inject } from '@angular/core';
+import { Component, ElementRef, EventEmitter, HostListener, Output, OnInit, OnDestroy, ChangeDetectorRef, inject } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { ButtonModule } from 'primeng/button';
 import { TooltipModule } from 'primeng/tooltip';
 import { Router, RouterModule } from '@angular/router';
+import { Subscription } from 'rxjs';
 import { OrganizationService } from '../../services/organization-service';
 import { LocalStorageService } from '../../services/local-storage-service';
 import { NotificationBellComponent } from '../notification-bell/notification-bell';
@@ -14,20 +15,31 @@ import { NotificationBellComponent } from '../notification-bell/notification-bel
   templateUrl: './main-header.html',
   styleUrl: './main-header.scss',
 })
-export class MainHeader implements OnInit {
+export class MainHeader implements OnInit, OnDestroy {
   private readonly organizationService = inject(OrganizationService);
   private readonly localStorage = inject(LocalStorageService);
   private readonly router = inject(Router);
   private readonly cdr = inject(ChangeDetectorRef);
+  private profileImageSub?: Subscription;
   isMenuOpen = false;
+  isSettingsMenuOpen = false;
   isInvoiceSubMenuOpen = false;
   isOrgSubMenuOpen = false;
   currentOrgName = 'Loading...';
   orgInitial = 'M';
+  orgLogoUrl: string | null = null;
   @Output() readonly menuToggle = new EventEmitter<void>();
 
   ngOnInit(): void {
     this.loadCurrentOrganization();
+    this.profileImageSub = this.organizationService.profileImageUpdated$?.subscribe(() => {
+      this.loadOrganizationLogo();
+    });
+  }
+
+  ngOnDestroy(): void {
+    this.profileImageSub?.unsubscribe();
+    this.revokeOrgLogoUrl();
   }
 
   loadCurrentOrganization(): void {
@@ -38,6 +50,8 @@ export class MainHeader implements OnInit {
       this.cdr.markForCheck();
       return;
     }
+
+    this.loadOrganizationLogo();
 
     this.organizationService.getCurrentOrganization().subscribe({
       next: (res: any) => {
@@ -67,6 +81,42 @@ export class MainHeader implements OnInit {
     });
   }
 
+  loadOrganizationLogo(): void {
+    if (!this.organizationService.getProfileImage) {
+      return;
+    }
+
+    this.organizationService.getProfileImage().subscribe({
+      next: (blob: Blob) => {
+        if (blob && blob.size > 0) {
+          this.revokeOrgLogoUrl();
+          this.orgLogoUrl = URL.createObjectURL(blob);
+        } else {
+          this.revokeOrgLogoUrl();
+          this.orgLogoUrl = null;
+        }
+        this.cdr.markForCheck();
+      },
+      error: () => {
+        this.revokeOrgLogoUrl();
+        this.orgLogoUrl = null;
+        this.cdr.markForCheck();
+      }
+    });
+  }
+
+  onOrgLogoError(): void {
+    this.revokeOrgLogoUrl();
+    this.orgLogoUrl = null;
+    this.cdr.markForCheck();
+  }
+
+  private revokeOrgLogoUrl(): void {
+    if (this.orgLogoUrl?.startsWith('blob:')) {
+      URL.revokeObjectURL(this.orgLogoUrl);
+    }
+  }
+
   onHamburgerClick(): void {
     this.menuToggle.emit();
   }
@@ -75,7 +125,9 @@ export class MainHeader implements OnInit {
 
   toggleMenu(): void {
     this.isMenuOpen = !this.isMenuOpen;
-    if (!this.isMenuOpen) {
+    if (this.isMenuOpen) {
+      this.isSettingsMenuOpen = false;
+    } else {
       this.resetSubMenus();
     }
   }
@@ -83,6 +135,17 @@ export class MainHeader implements OnInit {
   closeMenu(): void {
     this.isMenuOpen = false;
     this.resetSubMenus();
+  }
+
+  toggleSettingsMenu(): void {
+    this.isSettingsMenuOpen = !this.isSettingsMenuOpen;
+    if (this.isSettingsMenuOpen) {
+      this.closeMenu();
+    }
+  }
+
+  closeSettingsMenu(): void {
+    this.isSettingsMenuOpen = false;
   }
 
   private resetSubMenus(): void {
@@ -111,6 +174,7 @@ export class MainHeader implements OnInit {
 
     if (!this.elementRef.nativeElement.contains(target)) {
       this.closeMenu();
+      this.closeSettingsMenu();
     }
   }
 }
