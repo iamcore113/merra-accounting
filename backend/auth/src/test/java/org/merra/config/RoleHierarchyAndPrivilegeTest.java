@@ -56,13 +56,13 @@ class RoleHierarchyAndPrivilegeTest {
 		assertTrue(auths.contains(OrganizationPrivilege.JOURNAL_WRITE));
 		assertTrue(auths.contains(OrganizationPrivilege.SALES_APPROVE));
 		assertTrue(auths.contains(OrganizationPrivilege.PURCHASES_APPROVE));
+		assertTrue(auths.contains(OrganizationPrivilege.ORG_MEMBERS_MANAGE));
 		assertTrue(auths.contains(OrganizationPrivilege.ORG_INVOICE_REMINDERS_READ));
 		assertTrue(auths.contains(OrganizationPrivilege.ORG_INVOICE_REMINDERS_MANAGE));
 		assertTrue(auths.contains(OrganizationPrivilege.ORG_LINE_ITEMS_READ));
 		assertTrue(auths.contains(OrganizationPrivilege.ORG_LINE_ITEMS_MANAGE));
 
 		assertFalse(auths.contains(OrganizationPrivilege.ORG_SETTINGS_WRITE));
-		assertFalse(auths.contains(OrganizationPrivilege.ORG_MEMBERS_MANAGE));
 		assertFalse(auths.contains(OrganizationPrivilege.ORG_INVITATIONS_MANAGE));
 		assertFalse(auths.contains(OrganizationPrivilege.ORG_NETWORK_KEY_MANAGE));
 	}

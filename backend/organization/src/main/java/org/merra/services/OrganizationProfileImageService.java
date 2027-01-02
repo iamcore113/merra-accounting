@@ -3,6 +3,7 @@ package org.merra.services;
 import java.io.IOException;
 import java.io.InputStream;
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 
 import org.merra.dto.OrganizationProfileImageResponse;
@@ -108,6 +109,21 @@ public class OrganizationProfileImageService {
 
 	public ProfileImage download() {
 		return read(currentOrganization());
+	}
+
+	/**
+	 * Attempts to read an organization's profile image without throwing when no image is stored.
+	 */
+	public Optional<ProfileImage> downloadOptional(Organization organization) {
+		if (organization == null || organization.getLogo() == null || organization.getLogo().isBlank()) {
+			return Optional.empty();
+		}
+		try {
+			return Optional.of(read(organization));
+		} catch (RuntimeException e) {
+			logger.debug("Could not load profile image for organization {}: {}", organization.getId(), e.getMessage());
+			return Optional.empty();
+		}
 	}
 
 	/**

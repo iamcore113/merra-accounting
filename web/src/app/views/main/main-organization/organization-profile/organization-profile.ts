@@ -944,20 +944,4 @@ export class OrganizationProfile implements OnInit, OnDestroy {
       this.router.navigate(['/main/organization/settings']);
     }
   }
-
-  onCreateAnotherOrganization(): void {
-    const email =
-      this.localStorage.getItem('user_email') ||
-      this.currentOrganization?.address?.email ||
-      '';
-    if (email) {
-      this.router.navigate(['/create/organization', email]);
-    } else {
-      this.router.navigate(['/select-organization']);
-    }
-  }
-
-  onSwitchOrganization(): void {
-    this.router.navigate(['/select-organization']);
-  }
 }

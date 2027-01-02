@@ -1,8 +1,10 @@
 :host{display:block}
 .org-settings-page{max-width:1040px;margin:1.5rem auto;padding:0 1.25rem 3rem;color:#1e293b}
 .settings-top-bar{
+  display:flex;align-items:flex-end;justify-content:space-between;gap:1.5rem;
   margin-bottom:1.5rem;padding-bottom:1rem;border-bottom:1px solid #e2e8f0;
-  .top-nav-left{display:flex;flex-direction:column;gap:.5rem}
+  .top-nav-left{display:flex;flex-direction:column;gap:.5rem;min-width:0}
+  .top-nav-actions{display:flex;align-items:center;gap:.65rem;flex-shrink:0}
   .back-profile-btn{
     align-self:flex-start;display:inline-flex;align-items:center;gap:.35rem;background:none;border:none;padding:0;
     color:#689D4B;font-size:.8125rem;font-weight:600;cursor:pointer;
@@ -248,7 +250,24 @@
         .inv-item-email{font-size:.8125rem;font-weight:600;color:#0f172a}
         .inv-item-tags{display:flex;align-items:center;gap:.5rem;.inv-expires{font-size:.7rem;color:#64748b}}
       }
-      .inv-item-actions{display:flex;gap:.25rem}
+      .inv-item-actions{
+        display:flex;align-items:center;gap:.4rem;flex-shrink:0;
+        .inv-action-btn{
+          transition:all .15s ease;
+        }
+        .inv-copy-token-btn{
+          background-color:#ecfdf5 !important;border:1px solid #6ee7b7 !important;color:#059669 !important;
+          &:hover:not(:disabled){background-color:#10b981 !important;border-color:#059669 !important;color:#fff !important}
+        }
+        .inv-copy-link-btn{
+          background-color:#eff6ff !important;border:1px solid #93c5fd !important;color:#2563eb !important;
+          &:hover:not(:disabled){background-color:#2563eb !important;border-color:#1d4ed8 !important;color:#fff !important}
+        }
+        .inv-revoke-btn{
+          background-color:#fef2f2 !important;border:1px solid #fca5a5 !important;color:#dc2626 !important;
+          &:hover:not(:disabled){background-color:#dc2626 !important;border-color:#b91c1c !important;color:#fff !important}
+        }
+      }
     }
   }
 }
@@ -259,6 +278,33 @@
   .delete-icon{font-size:1.5rem;color:#ef4444;flex-shrink:0}
   .delete-main-text{margin:0 0 .25rem;font-size:.84rem;font-weight:700;color:#0f172a}
   .delete-sub-text{margin:0;font-size:.75rem;color:#64748b}
+}
+.remove-member-drawer{
+  .remove-member-warn-banner{
+    display:flex;align-items:flex-start;gap:.75rem;padding:.95rem 1rem;background:#fef2f2;border:1px solid #fecaca;border-left:4px solid #ef4444;margin-bottom:1.15rem;
+    .warn-icon{font-size:1.25rem;color:#dc2626;margin-top:.1rem;flex-shrink:0}
+    .warn-text-group{
+      display:flex;flex-direction:column;gap:.25rem;min-width:0;
+      .warn-title{margin:0;font-size:.875rem;font-weight:700;color:#991b1b}
+      .warn-desc{margin:0;font-size:.8rem;color:#7f1d1d;line-height:1.5}
+    }
+  }
+  .remove-member-summary-card{
+    border:1px solid #e2e8f0;background:#ffffff;
+    .summary-header{padding:.6rem .9rem;background:#f8fafc;border-bottom:1px solid #e2e8f0;font-size:.72rem;font-weight:700;text-transform:uppercase;letter-spacing:.05em;color:#64748b}
+    .summary-row{
+      display:flex;align-items:center;justify-content:space-between;gap:.75rem;padding:.7rem .9rem;border-bottom:1px solid #f1f5f9;font-size:.82rem;
+      &:last-child{border-bottom:none}
+      .summary-label{color:#64748b;font-weight:500;flex-shrink:0}
+      .summary-value{color:#0f172a;font-weight:600;text-align:right;word-break:break-word}
+      .member-status-pill{
+        font-size:.68rem;font-weight:600;padding:.1rem .45rem;border-radius:4px;
+        &.active{color:#166534;background:#dcfce7;border:1px solid #bbf7d0}
+        &.pending{color:#b45309;background:#fef3c7;border:1px solid #fde68a}
+      }
+    }
+  }
+  .drawer-footer-actions{display:flex;align-items:center;justify-content:flex-end;gap:.55rem;width:100%}
 }
 .reminder-days-row{margin-top:1rem}
 .payment-terms-grid{
@@ -303,6 +349,55 @@
   .payment-terms-grid{grid-template-columns:1fr}
 }
 .reminder-search-bar{margin-bottom:.85rem}
+.members-header-actions{display:flex;align-items:center;gap:.65rem;flex-wrap:wrap}
+.members-search-bar{margin-bottom:.85rem}
+.members-loading-list{display:flex;flex-direction:column;gap:.65rem}
+.manage-members-list{
+  display:flex;flex-direction:column;gap:.6rem;
+  .manage-member-row{
+    display:flex;align-items:center;justify-content:space-between;gap:1rem;padding:.75rem .9rem;
+    border:1px solid #e2e8f0;border-radius:6px;background:#fff;
+    &.is-pending{background:#fffbeb;border-color:#fde68a}
+    &.is-creator{background:#f8fafc}
+    .member-info-col{
+      display:flex;align-items:center;gap:.75rem;min-width:0;flex:1;
+      .member-initials-badge{
+        width:36px;height:36px;border-radius:6px;background:#e8f5e9;color:#2e7d32;font-size:.78rem;font-weight:700;
+        display:flex;align-items:center;justify-content:center;flex-shrink:0;
+        &.pending{background:#fef3c7;color:#b45309}
+        &.creator{background:#689D4B;color:#fff}
+      }
+      .member-meta-text{
+        display:flex;flex-direction:column;gap:.15rem;min-width:0;
+        .member-name-line{display:flex;align-items:center;gap:.4rem;flex-wrap:wrap}
+        .member-display-name{font-size:.84rem;font-weight:700;color:#0f172a}
+        .member-email-line{font-size:.76rem;color:#64748b;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+        .member-you-pill{font-size:.66rem;font-weight:700;color:#1e40af;background:#dbeafe;border:1px solid #bfdbfe;padding:.05rem .38rem;border-radius:4px}
+        .member-owner-pill{display:inline-flex;align-items:center;gap:.2rem;font-size:.66rem;font-weight:700;color:#854d0e;background:#fef9c3;border:1px solid #fde047;padding:.05rem .38rem;border-radius:4px;i{font-size:.62rem}}
+        .member-status-pill{
+          font-size:.66rem;font-weight:600;padding:.05rem .4rem;border-radius:4px;
+          &.active{color:#166534;background:#dcfce7;border:1px solid #bbf7d0}
+          &.pending{color:#b45309;background:#fef3c7;border:1px solid #fde68a}
+        }
+      }
+    }
+    .member-controls-col{
+      display:flex;align-items:center;gap:.55rem;flex-shrink:0;
+      .member-role-select{width:210px}
+      .creator-role-locked{
+        display:inline-flex;align-items:center;gap:.35rem;font-size:.76rem;font-weight:600;color:#475569;
+        background:#f1f5f9;border:1px solid #cbd5e1;padding:.35rem .65rem;border-radius:4px;
+        i{font-size:.72rem;color:#64748b}
+      }
+      .remove-member-btn{
+        display:inline-flex;align-items:center;gap:.3rem;background:#fff;border:1px solid #fecaca;color:#dc2626;
+        padding:.38rem .65rem;font-size:.76rem;font-weight:600;cursor:pointer;transition:all .15s ease;
+        &:hover:not(:disabled){background:#fef2f2;border-color:#ef4444}
+        &:disabled{opacity:.55;cursor:not-allowed}
+      }
+    }
+  }
+}
 .reminder-contacts-list{
   display:flex;flex-direction:column;gap:.55rem;
   .reminder-contact-row{
@@ -326,6 +421,10 @@
 @media (max-width:900px){.settings-categories-nav{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media (max-width:768px){.network-workflow-guide .steps-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media (max-width:680px){
+  .settings-top-bar{flex-direction:column;align-items:flex-start;gap:1rem}
+  .manage-members-list .manage-member-row{flex-direction:column;align-items:stretch;gap:.75rem}
+  .manage-members-list .manage-member-row .member-controls-col{width:100%;justify-content:space-between}
+  .manage-members-list .manage-member-row .member-controls-col .member-role-select{flex:1;width:auto}
   .social-profiles-list .social-profile-row{flex-direction:column;align-items:stretch;gap:.65rem}
   .social-profiles-list .social-profile-row .social-brand-header{width:100%}
 }

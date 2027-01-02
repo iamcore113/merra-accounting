@@ -75,14 +75,32 @@
     gap: 0.65rem;
     flex-shrink: 0;
 
-    .primary-action-btn {
-      background-color: #689D4B !important;
-      border-color: #689D4B !important;
-      color: #ffffff !important;
+    .settings-icon-btn {
+      background: transparent !important;
+      border: none !important;
+      box-shadow: none !important;
+      color: #689D4B !important;
+      padding: 0.35rem !important;
 
-      &:hover {
-        background-color: #58883e !important;
-        border-color: #58883e !important;
+      .pi {
+        font-size: 1.25rem;
+      }
+
+      &:hover:not(:disabled) {
+        background: transparent !important;
+        border: none !important;
+        color: #58883e !important;
+      }
+
+      &:active:not(:disabled) {
+        background: transparent !important;
+        border: none !important;
+        color: #497332 !important;
+      }
+
+      &:focus-visible {
+        outline: 2px solid #689D4B;
+        outline-offset: 2px;
       }
     }
   }

@@ -27,31 +27,13 @@
     <div class="header-actions">
       <p-button
         icon="pi pi-cog"
+        [text]="true"
         [size]="'small'"
-        styleClass="primary-action-btn"
+        styleClass="settings-icon-btn"
         pTooltip="Organization Settings"
         tooltipPosition="bottom"
         ariaLabel="Organization Settings"
         (click)="navigateToSettings()">
-      </p-button>
-
-      <p-button
-        label="Switch"
-        icon="pi pi-sync"
-        [outlined]="true"
-        [size]="'small'"
-        pTooltip="Switch to another organization"
-        tooltipPosition="bottom"
-        (click)="onSwitchOrganization()">
-      </p-button>
-
-      <p-button
-        icon="pi pi-plus"
-        [outlined]="true"
-        [size]="'small'"
-        pTooltip="Create another organization"
-        tooltipPosition="bottom"
-        (click)="onCreateAnotherOrganization()">
       </p-button>
     </div>
   </header>

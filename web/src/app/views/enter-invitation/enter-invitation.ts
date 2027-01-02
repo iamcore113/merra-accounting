@@ -47,6 +47,7 @@ export class EnterInvitation implements OnInit, OnDestroy {
   isLeaving = signal(false);
   verificationError = signal<string | null>(null);
   verifiedInvitation = signal<VerifyInvitationResponse | null>(null);
+  orgLogoLoadFailed = signal(false);
 
   get isAuthenticated(): boolean {
     return !!this.localStorage.getItem('access_token');
@@ -102,6 +103,7 @@ export class EnterInvitation implements OnInit, OnDestroy {
     this.isVerifying.set(true);
     this.verificationError.set(null);
     this.verifiedInvitation.set(null);
+    this.orgLogoLoadFailed.set(false);
 
     this.invitationService
       .verifyInvitation(token)
@@ -232,6 +234,15 @@ export class EnterInvitation implements OnInit, OnDestroy {
     this.localStorage.removeItem('pending_invitation_org_name');
     this.localStorage.removeItem('pending_invitation_legal_name');
     this.localStorage.removeItem('pending_invitation_role');
+  }
+
+  onOrgLogoError(): void {
+    this.orgLogoLoadFailed.set(true);
+  }
+
+  getOrganizationInitial(name?: string | null): string {
+    const trimmed = (name || '').trim();
+    return trimmed ? trimmed.charAt(0).toUpperCase() : 'O';
   }
 
   goBack(): void {

@@ -104,7 +104,7 @@ public class OrganizationController {
 	}
 
 	/**
-	 * Updates an existing organization member's role. Restricted to administrators.
+	 * Updates an existing organization member's role. Restricted to administrators and standard members.
 	 */
 	@PreAuthorize("hasAuthority('ORG_MEMBERS_MANAGE')")
 	@Operation(summary = "update organization member role")
@@ -121,7 +121,7 @@ public class OrganizationController {
 	}
 
 	/**
-	 * Removes a member from the current organization. Restricted to administrators.
+	 * Removes a member from the current organization. Restricted to administrators and standard members.
 	 */
 	@PreAuthorize("hasAuthority('ORG_MEMBERS_MANAGE')")
 	@Operation(summary = "remove organization member")

@@ -58,6 +58,18 @@ export class OrganizationService {
     });
   }
 
+  updateOrganizationMemberRole(memberId: string, role: string): Observable<Config> {
+    return this.http.patch<Config>(`${ORGANIZATION_MEMBERS_URL}/${memberId}/role`, { role }, {
+      context: new HttpContext().set(IS_AUTHENTICATED, true)
+    });
+  }
+
+  removeOrganizationMember(memberId: string): Observable<Config> {
+    return this.http.delete<Config>(`${ORGANIZATION_MEMBERS_URL}/${memberId}`, {
+      context: new HttpContext().set(IS_AUTHENTICATED, true)
+    });
+  }
+
   updateCurrentOrganization(req: CurrentOrganizationResponse): Observable<Config> {
     return this.http.put<Config>(CURRENT_ORGANIZATION_UPDATE, req, {
       context: new HttpContext().set(IS_AUTHENTICATED, true)

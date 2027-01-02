@@ -29,6 +29,7 @@ export interface VerifyInvitationResponse {
   role?: string;
   expiresAt?: string;
   accountExists?: boolean;
+  organizationLogoDataUrl?: string | null;
 }
 
 export interface AcceptInvitationRequest {

@@ -4,10 +4,12 @@ import java.security.SecureRandom;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.OffsetDateTime;
+import java.util.Base64;
 import java.util.Date;
 import java.util.Hashtable;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.regex.Pattern;
@@ -43,6 +45,8 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.core.io.ByteArrayResource;
+import org.springframework.core.io.ClassPathResource;
 import org.springframework.data.redis.core.RedisTemplate;
 import org.springframework.mail.MailException;
 import org.springframework.mail.javamail.JavaMailSender;
@@ -50,6 +54,7 @@ import org.springframework.mail.javamail.MimeMessageHelper;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.util.HtmlUtils;
 import org.springframework.web.util.UriComponentsBuilder;
 
 import io.jsonwebtoken.Claims;
@@ -114,6 +119,7 @@ public class OrganizationInvitationService {
     private final PasswordEncoder passwordEncoder;
     private final UserAccountService userAccountService;
     private final NotificationService notificationService;
+    private final OrganizationProfileImageService organizationProfileImageService;
 
     /**
      * Convenience constructor for creating {@code OrganizationInvitationService} without optional
@@ -150,18 +156,34 @@ public class OrganizationInvitationService {
                 userAccountRepository, redisTemplate, mailSender, passwordEncoder, userAccountService, null);
     }
 
+    public OrganizationInvitationService(
+            OrganizationNetworkKeyRepository networkKeyRepository,
+            UserWorkspaceStateRepository userWorkspaceStateRepository,
+            OrganizationMembersRepository organizationMembersRepository,
+            UserAccountRepository userAccountRepository,
+            RedisTemplate<String, Object> redisTemplate,
+            JavaMailSender mailSender,
+            PasswordEncoder passwordEncoder,
+            UserAccountService userAccountService,
+            NotificationService notificationService) {
+        this(networkKeyRepository, userWorkspaceStateRepository, organizationMembersRepository,
+                userAccountRepository, redisTemplate, mailSender, passwordEncoder,
+                userAccountService, notificationService, null);
+    }
+
     /**
      * Primary constructor used by Spring dependency injection.
      *
-     * @param networkKeyRepository          repository for organization invitation keys
-     * @param userWorkspaceStateRepository  repository for resolving the user's current workspace/organization
-     * @param organizationMembersRepository repository for organization membership records
-     * @param userAccountRepository         repository for user accounts
-     * @param redisTemplate                 Redis template used to evict cached principal data
-     * @param mailSender                    optional mail sender for sending invitation emails
-     * @param passwordEncoder               optional password encoder used during invitee registration
-     * @param userAccountService            optional service for initializing settings on newly registered accounts
-     * @param notificationService           optional service for emitting user-level invitation notifications
+     * @param networkKeyRepository            repository for organization invitation keys
+     * @param userWorkspaceStateRepository    repository for resolving the user's current workspace/organization
+     * @param organizationMembersRepository   repository for organization membership records
+     * @param userAccountRepository           repository for user accounts
+     * @param redisTemplate                   Redis template used to evict cached principal data
+     * @param mailSender                      optional mail sender for sending invitation emails
+     * @param passwordEncoder                 optional password encoder used during invitee registration
+     * @param userAccountService              optional service for initializing settings on newly registered accounts
+     * @param notificationService             optional service for emitting user-level invitation notifications
+     * @param organizationProfileImageService optional service for embedding organization logo in invitation emails
      */
     @Autowired
     public OrganizationInvitationService(
@@ -173,7 +195,8 @@ public class OrganizationInvitationService {
             @Autowired(required = false) JavaMailSender mailSender,
             @Autowired(required = false) PasswordEncoder passwordEncoder,
             @Autowired(required = false) UserAccountService userAccountService,
-            @Autowired(required = false) NotificationService notificationService) {
+            @Autowired(required = false) NotificationService notificationService,
+            @Autowired(required = false) OrganizationProfileImageService organizationProfileImageService) {
         this.networkKeyRepository = networkKeyRepository;
         this.userWorkspaceStateRepository = userWorkspaceStateRepository;
         this.organizationMembersRepository = organizationMembersRepository;
@@ -183,6 +206,7 @@ public class OrganizationInvitationService {
         this.passwordEncoder = passwordEncoder;
         this.userAccountService = userAccountService;
         this.notificationService = notificationService;
+        this.organizationProfileImageService = organizationProfileImageService;
     }
 
     /**
@@ -265,8 +289,7 @@ public class OrganizationInvitationService {
         if (request.sendEmail()) {
             emailSent = sendInvitationEmail(
                     normalizedEmail,
-                    currentOrg.getDisplayName(),
-                    currentOrg.getLegalName(),
+                    currentOrg,
                     normalizedRole,
                     invitationLink,
                     token
@@ -396,6 +419,7 @@ public class OrganizationInvitationService {
         }
         boolean accountExists = resolvedEmail != null
                 && userAccountRepository.findUserByEmailIgnoreCase(resolvedEmail.trim()).isPresent();
+        String orgLogoDataUrl = resolveOrganizationLogoDataUrl(org);
 
         return new VerifyInvitationResponse(
                 true,
@@ -406,8 +430,24 @@ public class OrganizationInvitationService {
                 org.getLegalName(),
                 role != null ? role : (member != null ? member.getRole() : null),
                 record.getExpiresAt(),
-                accountExists
+                accountExists,
+                orgLogoDataUrl
         );
+    }
+
+    private String resolveOrganizationLogoDataUrl(Organization organization) {
+        if (organizationProfileImageService == null || organization == null) {
+            return null;
+        }
+        return organizationProfileImageService.downloadOptional(organization)
+                .filter(img -> img.content() != null && img.content().length > 0)
+                .map(img -> {
+                    String contentType = img.contentType() != null && !img.contentType().isBlank()
+                            ? img.contentType()
+                            : "image/png";
+                    return "data:" + contentType + ";base64," + Base64.getEncoder().encodeToString(img.content());
+                })
+                .orElse(null);
     }
 
     /**
@@ -889,12 +929,12 @@ public class OrganizationInvitationService {
     }
 
     /**
-     * Renders and sends the HTML organization invitation email containing the organization details,
+     * Renders and sends the HTML organization invitation email containing the Merra SVG logo,
+     * organization profile logo/name header (matching the frontend top navbar), invitation summary,
      * assigned role, join link, and fallback invitation token.
      *
      * @param toEmail        recipient email address
-     * @param displayName    organization display name
-     * @param legalName      organization legal name
+     * @param organization   target organization entity
      * @param role           invited role name
      * @param invitationLink direct frontend URL to accept the invitation
      * @param token          raw invitation JWT token for manual entry
@@ -902,8 +942,7 @@ public class OrganizationInvitationService {
      */
     private boolean sendInvitationEmail(
             String toEmail,
-            String displayName,
-            String legalName,
+            Organization organization,
             String role,
             String invitationLink,
             String token) {
@@ -912,81 +951,213 @@ public class OrganizationInvitationService {
             return false;
         }
         try {
-            String subject = "You're invited to join " + displayName + " on MERRA";
+            String rawDisplayName = organization.getDisplayName() != null && !organization.getDisplayName().isBlank()
+                    ? organization.getDisplayName().trim()
+                    : "Organization";
+            String rawLegalName = organization.getLegalName() != null && !organization.getLegalName().isBlank()
+                    ? organization.getLegalName().trim()
+                    : rawDisplayName;
+
+            String displayName = HtmlUtils.htmlEscape(rawDisplayName);
+            String legalName = HtmlUtils.htmlEscape(rawLegalName);
+            String roleLabel = HtmlUtils.htmlEscape(formatInvitationRoleLabel(role));
+            String safeLink = HtmlUtils.htmlEscape(invitationLink);
+            String safeToken = HtmlUtils.htmlEscape(token);
+            String orgInitial = HtmlUtils.htmlEscape(rawDisplayName.substring(0, 1).toUpperCase());
+
+            ClassPathResource merraLogoResource = new ClassPathResource("email/merra-logo.svg");
+            boolean hasMerraLogo = merraLogoResource.exists();
+
+            Optional<OrganizationProfileImageService.ProfileImage> orgLogoOpt =
+                    organizationProfileImageService != null
+                            ? organizationProfileImageService.downloadOptional(organization)
+                            : Optional.empty();
+            boolean hasOrgLogo = orgLogoOpt.isPresent()
+                    && orgLogoOpt.get().content() != null
+                    && orgLogoOpt.get().content().length > 0;
+
+            String merraBrandMarkup = hasMerraLogo
+                    ? "<img src=\"cid:merra-logo\" alt=\"MERRA\" height=\"26\" style=\"display:block;height:26px;width:auto;border:0;\" />"
+                    : "<span style=\"color:#145A32;font-size:20px;font-weight:800;letter-spacing:1.2px;font-family:Inter,'Segoe UI',Arial,sans-serif;\">MERRA</span>";
+
+            String orgAvatarMarkup = hasOrgLogo
+                    ? "<img src=\"cid:org-logo\" alt=\"" + displayName + "\" width=\"28\" height=\"28\" style=\"display:block;width:28px;height:28px;object-fit:cover;border-radius:4px;border:1px solid #e2e8f0;background:#ffffff;\" />"
+                    : "<div style=\"width:28px;height:28px;line-height:28px;text-align:center;background:#689D4B;color:#ffffff;font-weight:700;font-size:13px;border-radius:4px;\">" + orgInitial + "</div>";
+
+            String subject = "You're invited to join " + rawDisplayName + " on MERRA";
             String html = """
-                    <div style="font-family:Inter,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;background:#f8fafc;padding:32px 16px;">
-                      <div style="max-width:600px;margin:0 auto;background:#ffffff;border:1px solid #e2e8f0;">
-                        <div style="background:#689d4b;padding:24px 32px;">
-                          <div style="color:#ffffff;font-size:22px;font-weight:700;letter-spacing:1px;">MERRA</div>
-                          <div style="color:#f4f8f1;font-size:13px;margin-top:4px;">Accounting Platform</div>
-                        </div>
-                        <div style="padding:32px;">
-                          <h2 style="margin:0 0 12px 0;color:#1e293b;font-size:22px;font-weight:600;">You're invited to join an organization</h2>
-                          <p style="margin:0 0 20px 0;color:#475569;font-size:15px;line-height:1.6;">
-                            Hello, you have been invited to collaborate on <strong style="color:#1e293b;">%1$s</strong> in MERRA.
-                            Review the details below and accept the invitation to get started.
-                          </p>
-                          <table role="presentation" style="width:100%%;border-collapse:collapse;border:1px solid #e2e8f0;margin:0 0 24px 0;font-size:14px;">
-                            <tr>
-                              <td style="padding:10px 14px;background:#f4f8f1;color:#64748b;font-weight:500;width:40%%;border-bottom:1px solid #e2e8f0;">Organization</td>
-                              <td style="padding:10px 14px;color:#1e293b;font-weight:600;border-bottom:1px solid #e2e8f0;">%1$s</td>
-                            </tr>
-                            <tr>
-                              <td style="padding:10px 14px;background:#f4f8f1;color:#64748b;font-weight:500;border-bottom:1px solid #e2e8f0;">Legal name</td>
-                              <td style="padding:10px 14px;color:#1e293b;font-weight:600;border-bottom:1px solid #e2e8f0;">%2$s</td>
-                            </tr>
-                            <tr>
-                              <td style="padding:10px 14px;background:#f4f8f1;color:#64748b;font-weight:500;border-bottom:1px solid #e2e8f0;">Your role</td>
-                              <td style="padding:10px 14px;color:#1e293b;font-weight:600;border-bottom:1px solid #e2e8f0;">%3$s</td>
-                            </tr>
-                            <tr>
-                              <td style="padding:10px 14px;background:#f4f8f1;color:#64748b;font-weight:500;">Expires</td>
-                              <td style="padding:10px 14px;color:#1e293b;font-weight:600;">24 hours after this email was sent</td>
-                            </tr>
-                          </table>
-                          <div style="text-align:center;margin:28px 0;">
-                            <a href="%4$s" style="display:inline-block;background:#689d4b;color:#ffffff;text-decoration:none;font-weight:600;font-size:15px;padding:12px 28px;border:1px solid #689d4b;">
-                              Accept Invitation
-                            </a>
-                          </div>
-                          <p style="margin:0 0 8px 0;color:#64748b;font-size:13px;line-height:1.5;">
-                            Button not working? Go to the <strong>Enter Invitation Token</strong> page in MERRA and paste this token:
-                          </p>
-                          <div style="background:#f4f8f1;border:1px solid #689d4b;padding:10px 12px;font-family:monospace;font-size:12px;word-break:break-all;color:#1e293b;">
-                            %5$s
-                          </div>
-                          <div style="margin:24px 0 0 0;padding:14px 16px;background:#fffbeb;border:1px solid #fcd34d;border-left:4px solid #f59e0b;">
-                            <div style="color:#92400e;font-size:14px;font-weight:700;margin-bottom:6px;">Keep your token private</div>
-                            <div style="color:#78350f;font-size:13px;line-height:1.6;">
-                              This invitation token is personal and grants access to the organization.
-                              <strong>Do not share it with anyone</strong>, including colleagues or MERRA support.
-                              MERRA will never ask you for this token by phone, chat, or email.
-                            </div>
-                          </div>
-                          <p style="margin:24px 0 0 0;color:#64748b;font-size:13px;line-height:1.6;">
-                            Didn't expect this invitation? You can safely ignore this email and no changes will be made.
-                            If the invitation expires, ask the organization administrator to send a new one.
-                          </p>
-                        </div>
-                        <div style="padding:16px 32px;background:#f8fafc;border-top:1px solid #e2e8f0;color:#94a3b8;font-size:12px;text-align:center;">
-                          This is an automated message from MERRA. Please do not reply to this email.
-                        </div>
-                      </div>
-                    </div>
-                    """.formatted(displayName, legalName, role, invitationLink, token);
+                    <!DOCTYPE html>
+                    <html lang="en">
+                    <head><meta charset="UTF-8" /></head>
+                    <body style="margin:0;padding:0;background-color:#f8fafc;font-family:Inter,-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;color:#1e293b;">
+                      <table role="presentation" width="100%%" cellspacing="0" cellpadding="0" border="0" style="background-color:#f8fafc;padding:32px 16px;">
+                        <tr>
+                          <td align="center">
+                            <table role="presentation" width="600" cellspacing="0" cellpadding="0" border="0" style="max-width:600px;width:100%%;background-color:#ffffff;border:1px solid #e2e8f0;border-top:4px solid #689D4B;">
+                              <!-- Top Navbar-Style Header: Merra SVG Logo | Org Logo + Org Name -->
+                              <tr>
+                                <td style="background-color:#f8fafc;padding:18px 28px;border-bottom:1px solid #e2e8f0;">
+                                  <table role="presentation" width="100%%" cellspacing="0" cellpadding="0" border="0">
+                                    <tr>
+                                      <td valign="middle">
+                                        <table role="presentation" cellspacing="0" cellpadding="0" border="0">
+                                          <tr>
+                                            <td valign="middle" style="padding-right:14px;">
+                                              %1$s
+                                            </td>
+                                            <td valign="middle" style="padding-right:14px;">
+                                              <div style="width:1px;height:24px;background-color:#cbd5e1;"></div>
+                                            </td>
+                                            <td valign="middle" style="padding-right:9px;">
+                                              %2$s
+                                            </td>
+                                            <td valign="middle" style="font-size:14px;font-weight:700;color:#0f172a;letter-spacing:-0.01em;">
+                                              %3$s
+                                            </td>
+                                          </tr>
+                                        </table>
+                                      </td>
+                                      <td align="right" valign="middle">
+                                        <span style="display:inline-block;background-color:#f4f8f1;border:1px solid #c8e6c9;color:#2e7d32;font-size:11px;font-weight:700;letter-spacing:0.04em;text-transform:uppercase;padding:4px 10px;">
+                                          Invitation
+                                        </span>
+                                      </td>
+                                    </tr>
+                                  </table>
+                                </td>
+                              </tr>
+
+                              <!-- Main Body -->
+                              <tr>
+                                <td style="padding:32px 32px 28px 32px;">
+                                  <h1 style="margin:0 0 10px 0;color:#0f172a;font-size:22px;font-weight:700;letter-spacing:-0.015em;line-height:1.3;">
+                                    You're invited to join %3$s
+                                  </h1>
+                                  <p style="margin:0 0 24px 0;color:#475569;font-size:14px;line-height:1.65;">
+                                    Hello, you have been invited to collaborate with <strong style="color:#0f172a;">%3$s</strong> on the MERRA Accounting Platform.
+                                    Review your invitation details below and accept to get started.
+                                  </p>
+
+                                  <!-- Structured Details Card -->
+                                  <table role="presentation" width="100%%" cellspacing="0" cellpadding="0" border="0" style="border:1px solid #e2e8f0;margin:0 0 26px 0;font-size:13px;">
+                                    <tr>
+                                      <td colspan="2" style="background-color:#f8fafc;padding:10px 16px;border-bottom:1px solid #e2e8f0;color:#64748b;font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:0.06em;">
+                                        Invitation Details
+                                      </td>
+                                    </tr>
+                                    <tr>
+                                      <td style="padding:11px 16px;background-color:#ffffff;color:#64748b;font-weight:500;width:38%%;border-bottom:1px solid #f1f5f9;">Organization</td>
+                                      <td style="padding:11px 16px;background-color:#ffffff;color:#0f172a;font-weight:600;border-bottom:1px solid #f1f5f9;">%3$s</td>
+                                    </tr>
+                                    <tr>
+                                      <td style="padding:11px 16px;background-color:#ffffff;color:#64748b;font-weight:500;border-bottom:1px solid #f1f5f9;">Legal Name</td>
+                                      <td style="padding:11px 16px;background-color:#ffffff;color:#0f172a;font-weight:600;border-bottom:1px solid #f1f5f9;">%4$s</td>
+                                    </tr>
+                                    <tr>
+                                      <td style="padding:11px 16px;background-color:#ffffff;color:#64748b;font-weight:500;border-bottom:1px solid #f1f5f9;">Assigned Role</td>
+                                      <td style="padding:11px 16px;background-color:#ffffff;border-bottom:1px solid #f1f5f9;">
+                                        <span style="display:inline-block;background-color:#f4f8f1;border:1px solid #c8e6c9;color:#2e7d32;font-size:12px;font-weight:700;padding:3px 9px;">%5$s</span>
+                                      </td>
+                                    </tr>
+                                    <tr>
+                                      <td style="padding:11px 16px;background-color:#ffffff;color:#64748b;font-weight:500;">Expiration</td>
+                                      <td style="padding:11px 16px;background-color:#ffffff;color:#0f172a;font-weight:600;">24 hours after this email was sent</td>
+                                    </tr>
+                                  </table>
+
+                                  <!-- Primary CTA Button -->
+                                  <table role="presentation" width="100%%" cellspacing="0" cellpadding="0" border="0" style="margin:0 0 28px 0;">
+                                    <tr>
+                                      <td align="center">
+                                        <a href="%6$s" style="display:inline-block;background-color:#689D4B;color:#ffffff;text-decoration:none;font-weight:600;font-size:14px;letter-spacing:0.01em;padding:12px 30px;border:1px solid #689D4B;">
+                                          Accept Invitation
+                                        </a>
+                                      </td>
+                                    </tr>
+                                  </table>
+
+                                  <!-- Manual Token Fallback -->
+                                  <div style="margin:0 0 22px 0;padding:14px 16px;background-color:#f8fafc;border:1px solid #e2e8f0;border-left:3px solid #689D4B;">
+                                    <div style="color:#334155;font-size:12px;font-weight:600;margin-bottom:8px;">
+                                      Button not working? Go to <strong>Enter Invitation Token</strong> in MERRA and paste this token:
+                                    </div>
+                                    <div style="background-color:#ffffff;border:1px solid #cbd5e1;padding:10px 12px;font-family:ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,monospace;font-size:11.5px;line-height:1.5;word-break:break-all;color:#0f172a;">
+                                      %7$s
+                                    </div>
+                                  </div>
+
+                                  <!-- Security Notice -->
+                                  <div style="margin:0 0 22px 0;padding:14px 16px;background-color:#fffbeb;border:1px solid #fcd34d;border-left:4px solid #f59e0b;">
+                                    <div style="color:#92400e;font-size:13px;font-weight:700;margin-bottom:5px;">Keep your token private</div>
+                                    <div style="color:#78350f;font-size:12.5px;line-height:1.6;">
+                                      This invitation token is personal and grants access to <strong style="color:#92400e;">%3$s</strong>.
+                                      <strong>Do not share it with anyone</strong>, including colleagues or MERRA support.
+                                      MERRA will never ask you for this token by phone, chat, or email.
+                                    </div>
+                                  </div>
+
+                                  <p style="margin:0;color:#64748b;font-size:12.5px;line-height:1.6;">
+                                    Didn't expect this invitation? You can safely ignore this email and no changes will be made.
+                                    If the invitation expires, ask an organization administrator to send a new one.
+                                  </p>
+                                </td>
+                              </tr>
+
+                              <!-- Footer -->
+                              <tr>
+                                <td style="padding:16px 28px;background-color:#f8fafc;border-top:1px solid #e2e8f0;color:#94a3b8;font-size:11.5px;text-align:center;">
+                                  Sent on behalf of <strong style="color:#64748b;">%3$s</strong> via MERRA Accounting Platform &bull; Automated message, please do not reply.
+                                </td>
+                              </tr>
+                            </table>
+                          </td>
+                        </tr>
+                      </table>
+                    </body>
+                    </html>
+                    """.formatted(
+                    merraBrandMarkup,
+                    orgAvatarMarkup,
+                    displayName,
+                    legalName,
+                    roleLabel,
+                    safeLink,
+                    safeToken
+            );
 
             MimeMessage mimeMessage = mailSender.createMimeMessage();
-            MimeMessageHelper helper = new MimeMessageHelper(mimeMessage, true);
+            MimeMessageHelper helper = new MimeMessageHelper(mimeMessage, true, "UTF-8");
             helper.setTo(toEmail);
             helper.setFrom(emailFrom);
             helper.setSubject(subject);
             helper.setText(html, true);
+
+            if (hasMerraLogo) {
+                helper.addInline("merra-logo", merraLogoResource, "image/svg+xml");
+            }
+            if (hasOrgLogo) {
+                OrganizationProfileImageService.ProfileImage orgLogo = orgLogoOpt.get();
+                String contentType = orgLogo.contentType() != null && !orgLogo.contentType().isBlank()
+                        ? orgLogo.contentType()
+                        : "image/png";
+                helper.addInline("org-logo", new ByteArrayResource(orgLogo.content()), contentType);
+            }
+
             mailSender.send(mimeMessage);
             return true;
         } catch (MessagingException | MailException e) {
             logger.error("Failed to send invitation email to {}: {}", toEmail, e.getMessage());
             return false;
         }
+    }
+
+    private String formatInvitationRoleLabel(String role) {
+        if (role == null || role.isBlank()) {
+            return "Member";
+        }
+        return OrganizationRole.fromStringOptional(role)
+                .map(OrganizationRole::getDisplayName)
+                .orElse(role);
     }
 
     /**

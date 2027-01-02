@@ -22,6 +22,28 @@
 } @else {
   <div class="invitation-wrapper">
   <div class="invitation-header">
+    <div class="header-brand-group">
+      <img src="merra-logo.svg" alt="Merra" class="header-merra-logo" />
+
+      @if (verifiedInvitation(); as info) {
+        <span class="header-brand-divider" aria-hidden="true"></span>
+        <div class="header-org-identity" [title]="info.organizationDisplayName || 'Organization'">
+          @if (info.organizationLogoDataUrl && !orgLogoLoadFailed()) {
+            <img
+              [src]="info.organizationLogoDataUrl"
+              [alt]="info.organizationDisplayName || 'Organization logo'"
+              class="header-org-logo"
+              (error)="onOrgLogoError()" />
+          } @else {
+            <span class="header-org-initial">{{ getOrganizationInitial(info.organizationDisplayName) }}</span>
+          }
+          @if (info.organizationDisplayName) {
+            <span class="header-org-name">{{ info.organizationDisplayName }}</span>
+          }
+        </div>
+      }
+    </div>
+
     <h1 class="invitation-title">Join an Organization</h1>
     <p class="sub-text">
       Paste your invitation token below to verify your invitation details and join the organization.

@@ -197,4 +197,14 @@ describe('OrganizationProfile', () => {
     component.closeLogoEditorDialog();
     expect(component.showLogoEditorDialog).toBeFalse();
   });
+
+  it('should render only the borderless settings icon button in header actions', () => {
+    const compiled = fixture.nativeElement as HTMLElement;
+    const headerActions = compiled.querySelector('.profile-page-header .header-actions');
+    const buttons = headerActions?.querySelectorAll('button');
+
+    expect(buttons?.length).toBe(1);
+    expect(buttons?.[0].classList.contains('settings-icon-btn')).toBeTrue();
+    expect(headerActions?.textContent).not.toContain('Switch');
+  });
 });

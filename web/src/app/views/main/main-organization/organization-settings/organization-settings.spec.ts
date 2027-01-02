@@ -2,7 +2,7 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { of } from 'rxjs';
 import { provideHttpClient } from '@angular/common/http';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
-import { provideRouter } from '@angular/router';
+import { provideRouter, Router } from '@angular/router';
 import { MessageService } from 'primeng/api';
 import { DialogService } from 'primeng/dynamicdialog';
 
@@ -64,9 +64,60 @@ describe('OrganizationSettings', () => {
       'getOrganizationMetadata',
       'updateCurrentOrganization',
       'getPaymentTerms',
-      'updatePaymentTerms'
+      'updatePaymentTerms',
+      'getOrganizationMembers',
+      'updateOrganizationMemberRole',
+      'removeOrganizationMember'
     ]);
     organizationServiceSpy.getCurrentOrganization.and.returnValue(of(mockOrgResponse));
+    organizationServiceSpy.getOrganizationMembers.and.returnValue(of({
+      message: 'Success',
+      success: true,
+      response: 200,
+      data: [
+        {
+          id: 'mem-owner',
+          userId: 'user-owner',
+          fullName: 'Alice Owner',
+          email: 'alice@merra.com',
+          role: 'ADMINISTRATOR',
+          status: 'ACTIVE',
+          isCreator: true,
+          isInvited: false
+        },
+        {
+          id: 'mem-2',
+          userId: 'user-2',
+          fullName: 'Bob Sales',
+          email: 'bob@merra.com',
+          role: 'SALES',
+          status: 'ACTIVE',
+          isCreator: false,
+          isInvited: true
+        }
+      ]
+    }));
+    organizationServiceSpy.updateOrganizationMemberRole.and.returnValue(of({
+      message: 'Role updated',
+      success: true,
+      response: 200,
+      data: {
+        id: 'mem-2',
+        userId: 'user-2',
+        fullName: 'Bob Sales',
+        email: 'bob@merra.com',
+        role: 'PURCHASES',
+        status: 'ACTIVE',
+        isCreator: false,
+        isInvited: true
+      }
+    }));
+    organizationServiceSpy.removeOrganizationMember.and.returnValue(of({
+      message: 'Removed',
+      success: true,
+      response: 200,
+      data: null
+    }));
     organizationServiceSpy.updatePaymentTerms.and.returnValue(of({
       message: 'Payment terms updated',
       success: true,
@@ -410,5 +461,86 @@ describe('OrganizationSettings', () => {
       sales: { day: 20, type: PaymentTermTypes.OFFOLLOWINGMONTH }
     });
     expect(component.hasPaymentTermsChanged()).toBeFalse();
+  });
+
+  it('should render switch and create organization actions in settings header and navigate correctly', () => {
+    const compiled = fixture.nativeElement as HTMLElement;
+    const topNavActions = compiled.querySelector('.settings-top-bar .top-nav-actions');
+    const buttons = topNavActions?.querySelectorAll('button');
+
+    expect(buttons?.length).toBe(2);
+    expect(topNavActions?.textContent).toContain('Switch');
+
+    const router = TestBed.inject(Router);
+    const navigateSpy = spyOn(router, 'navigate');
+
+    component.onSwitchOrganization();
+    expect(navigateSpy).toHaveBeenCalledWith(['/select-organization']);
+
+    component.onCreateAnotherOrganization();
+    expect(navigateSpy).toHaveBeenCalledWith(['/create/organization', 'billing@merra.com']);
+  });
+
+  it('should allow Administrator and Standard users to manage, change role, and remove organization members in Manage details', async () => {
+    expect(component.canManageMembers).toBeTrue();
+    expect(component.organizationMembers.length).toBe(2);
+
+    const compiled = fixture.nativeElement as HTMLElement;
+    expect(compiled.textContent).toContain('Manage Organization Members');
+    expect(compiled.textContent).toContain('Alice Owner');
+    expect(compiled.textContent).toContain('Bob Sales');
+
+    // Creator role cannot be changed
+    const owner = component.organizationMembers[0];
+    component.onMemberRoleChange(owner, 'VIEWER');
+    expect(organizationServiceSpy.updateOrganizationMemberRole).not.toHaveBeenCalled();
+
+    // Non-creator role can be updated
+    const bob = component.organizationMembers[1];
+    component.onMemberRoleChange(bob, 'PURCHASES');
+    expect(organizationServiceSpy.updateOrganizationMemberRole).toHaveBeenCalledWith('mem-2', 'PURCHASES');
+    expect(component.organizationMembers[1].role).toBe('PURCHASES');
+
+    // Confirm removal via right-side drawer removes the member
+    component.confirmRemoveOrganizationMember(bob);
+    expect(component.showRemoveMemberDrawer).toBeTrue();
+    expect(component.memberToRemove?.id).toBe('mem-2');
+
+    component.executeRemoveOrganizationMember();
+
+    expect(organizationServiceSpy.removeOrganizationMember).toHaveBeenCalledWith('mem-2');
+    expect(component.showRemoveMemberDrawer).toBeFalse();
+    expect(component.memberToRemove).toBeNull();
+    expect(component.organizationMembers.length).toBe(1);
+  });
+
+  it('should hide member management for non-Administrator and non-Standard roles', () => {
+    userServiceSpy.getAuthenticatedUserDetails.and.returnValue(of({
+      message: 'Success',
+      success: true,
+      response: 200,
+      data: {
+        id: 'user-viewer',
+        firstName: 'Vera',
+        lastName: 'Viewer',
+        fullName: 'Vera Viewer',
+        gender: 'female',
+        country: 'US',
+        email: 'vera@merra.com',
+        organizationAffiliation: {
+          count: 1,
+          organizations: [
+            { organizationId: 'org-test-uuid-settings', organizationName: 'Merra Core', role: 'VIEWER' }
+          ]
+        }
+      }
+    }));
+
+    component.loadOrganization();
+    fixture.detectChanges();
+
+    expect(component.canManageMembers).toBeFalse();
+    const compiled = fixture.nativeElement as HTMLElement;
+    expect(compiled.textContent).not.toContain('Manage Organization Members');
   });
 });

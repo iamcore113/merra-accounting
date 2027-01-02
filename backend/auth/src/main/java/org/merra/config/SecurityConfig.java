@@ -123,11 +123,11 @@ public class SecurityConfig {
                 .role(OrganizationRole.ADMINISTRATOR.toAuthority()).implies(
                         OrganizationRole.STANDARD.toAuthority(),
                         OrganizationPrivilege.ORG_SETTINGS_WRITE,
-                        OrganizationPrivilege.ORG_MEMBERS_MANAGE,
                         OrganizationPrivilege.ORG_INVITATIONS_MANAGE,
                         OrganizationPrivilege.ORG_NETWORK_KEY_MANAGE)
                 .role(OrganizationRole.STANDARD.toAuthority()).implies(
                         OrganizationRole.SALES_AND_PURCHASES.toAuthority(),
+                        OrganizationPrivilege.ORG_MEMBERS_MANAGE,
                         OrganizationPrivilege.ORG_INVOICE_REMINDERS_READ,
                         OrganizationPrivilege.ORG_INVOICE_REMINDERS_MANAGE,
                         OrganizationPrivilege.ORG_LINE_ITEMS_MANAGE,
