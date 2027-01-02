@@ -176,45 +176,57 @@
 
       <div class="action-menu">
         <button
+          #settingsButton
           class="settings-button"
           [class.active]="isSettingsMenuOpen"
           type="button"
           pTooltip="Settings"
           tooltipPosition="bottom"
           aria-label="Settings menu"
+          aria-controls="settings-dropdown-menu"
           [attr.aria-expanded]="isSettingsMenuOpen"
           (click)="toggleSettingsMenu()">
           <i class="pi pi-cog settings-icon" [class.rotated]="isSettingsMenuOpen"></i>
         </button>
 
         @if (isSettingsMenuOpen) {
-          <div class="dropdown-menu">
-            <div class="dropdown-header">
-              <span class="header-title">Settings</span>
-            </div>
+          <nav
+            id="settings-dropdown-menu"
+            class="dropdown-menu settings-dropdown-menu"
+            aria-label="Settings">
+            <div class="settings-columns">
+              <div class="settings-column">
+                <h2 class="settings-column-title">Organization</h2>
 
-            <div class="menu-section">
-              <a routerLink="/main/accounts" class="menu-item" (click)="closeSettingsMenu()">
-                <span class="item-icon-wrapper">
-                  <i class="pi pi-list"></i>
-                </span>
-                <div class="item-text">
-                  <span class="item-title">Chart of Accounts</span>
-                  <span class="item-desc">Manage ledger accounts</span>
-                </div>
-              </a>
+                <div class="settings-column-list">
+                  <a routerLink="/main/accounts" class="menu-item settings-menu-item" (click)="closeSettingsMenu()">
+                    <div class="item-text">
+                      <span class="item-title">Chart of Accounts</span>
+                      <span class="item-desc">Manage ledger accounts</span>
+                    </div>
+                  </a>
 
-              <a routerLink="/main/journals" class="menu-item" (click)="closeSettingsMenu()">
-                <span class="item-icon-wrapper">
-                  <i class="pi pi-book"></i>
-                </span>
-                <div class="item-text">
-                  <span class="item-title">Journals</span>
-                  <span class="item-desc">View accounting journal entries</span>
+                  <a routerLink="/main/journals" class="menu-item settings-menu-item" (click)="closeSettingsMenu()">
+                    <div class="item-text">
+                      <span class="item-title">Journal Entries</span>
+                      <span class="item-desc">View accounting journal entries</span>
+                    </div>
+                  </a>
+
+                  <a
+                    routerLink="/main/organization/settings"
+                    [queryParams]="{ category: 'network-keys' }"
+                    class="menu-item settings-menu-item"
+                    (click)="closeSettingsMenu()">
+                    <div class="item-text">
+                      <span class="item-title">Network &amp; Collaboration</span>
+                      <span class="item-desc">Organization network keys</span>
+                    </div>
+                  </a>
                 </div>
-              </a>
+              </div>
             </div>
-          </div>
+          </nav>
         }
       </div>
     </div>

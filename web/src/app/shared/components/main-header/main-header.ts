@@ -1,4 +1,4 @@
-import { Component, ElementRef, EventEmitter, HostListener, Output, OnInit, OnDestroy, ChangeDetectorRef, inject } from '@angular/core';
+import { Component, ElementRef, EventEmitter, HostListener, Output, OnInit, OnDestroy, ChangeDetectorRef, ViewChild, inject } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { ButtonModule } from 'primeng/button';
 import { TooltipModule } from 'primeng/tooltip';
@@ -28,6 +28,7 @@ export class MainHeader implements OnInit, OnDestroy {
   currentOrgName = 'Loading...';
   orgInitial = 'M';
   orgLogoUrl: string | null = null;
+  @ViewChild('settingsButton') settingsButton?: ElementRef<HTMLButtonElement>;
   @Output() readonly menuToggle = new EventEmitter<void>();
 
   ngOnInit(): void {
@@ -163,6 +164,19 @@ export class MainHeader implements OnInit, OnDestroy {
     event.preventDefault();
     event.stopPropagation();
     this.isOrgSubMenuOpen = !this.isOrgSubMenuOpen;
+  }
+
+  @HostListener('document:keydown.escape')
+  onEscapeKey(): void {
+    if (this.isSettingsMenuOpen) {
+      this.closeSettingsMenu();
+      this.settingsButton?.nativeElement.focus();
+      return;
+    }
+
+    if (this.isMenuOpen) {
+      this.closeMenu();
+    }
   }
 
   @HostListener('document:click', ['$event'])
